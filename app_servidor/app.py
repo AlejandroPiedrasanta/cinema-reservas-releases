@@ -1577,6 +1577,91 @@ async def _backup_payload(label: str) -> dict:
     return data
 
 
+# ─── Copia completa: lo que NO está en la base y se perdería al formatear el equipo ───
+# Va en la clave "_extras" de la copia que se DESCARGA (Base de Datos > Descargar copia).
+# Las copias automáticas de la carpeta backups\ no lo llevan: están en el mismo disco y
+# repetir todas las imágenes en cada una lo llenaría.
+
+def _extras_respaldo() -> dict:
+    ex: dict = {"archivos": {}, "historial_db": None, "licencia": None, "equipo": {}}
+    # 1) imágenes de comprobantes (uploads/comprobantes)
+    carpeta = DATA_DIR / "uploads" / "comprobantes"
+    if carpeta.is_dir():
+        for f in sorted(carpeta.iterdir()):
+            if f.is_file() and not f.name.endswith(".tmp"):
+                try:
+                    ex["archivos"][f.name] = base64.b64encode(f.read_bytes()).decode("ascii")
+                except OSError as e:
+                    logger.error(f"Copia: no se pudo leer {f.name}: {e}")
+    # 2) historial.db del programa Comprobantes (copia consistente aunque esté abierto)
+    if sync_comprobantes is not None:
+        try:
+            ruta = sync_comprobantes.ruta_historial()
+            if ruta.is_file():
+                import sqlite3
+                import tempfile
+                with tempfile.TemporaryDirectory() as t:
+                    dst = Path(t) / "historial.db"
+                    a, b = sqlite3.connect(str(ruta), timeout=10), sqlite3.connect(str(dst))
+                    try:
+                        a.backup(b)
+                    finally:
+                        a.close()
+                        b.close()
+                    ex["historial_db"] = base64.b64encode(dst.read_bytes()).decode("ascii")
+                ex["equipo"]["ruta_historial"] = str(ruta)
+        except Exception as e:
+            logger.error(f"Copia: no se pudo incluir historial.db de Comprobantes: {e}")
+    # 3) clave de licencia (para volver a activarla tras formatear; la maestra no se guarda)
+    try:
+        import license_core as _lc
+        d = _lc._load()
+        if d and d.get("key") and not d.get("master"):
+            ex["licencia"] = {"clave": d["key"], "email": d.get("email", "")}
+    except Exception:
+        pass
+    # 4) conexión a la base elegida a mano (NAS / nube), solo como constancia
+    try:
+        if CUSTOM_DB_FILE.exists():
+            ex["equipo"]["conexion_base"] = CUSTOM_DB_FILE.read_text().strip()
+    except OSError:
+        pass
+    return ex
+
+
+def _restaurar_extras(ex) -> dict:
+    """Devuelve a su sitio lo que falte. Nunca pisa ni borra lo que ya existe en este equipo."""
+    hechos = {"imagenes": 0, "historial": False}
+    if not isinstance(ex, dict) or sync_comprobantes is None:
+        return hechos
+    archivos = ex.get("archivos")
+    for nombre, b64 in (archivos.items() if isinstance(archivos, dict) else []):
+        p = sync_comprobantes.archivo_recibo(nombre)      # valida el nombre (sin rutas)
+        if p is None or p.exists():
+            continue
+        try:
+            datos = base64.b64decode(b64)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            tmp = p.with_name(p.name + ".tmp")
+            tmp.write_bytes(datos)
+            tmp.replace(p)
+            hechos["imagenes"] += 1
+        except Exception as e:
+            logger.error(f"Restaurar: no se pudo escribir {nombre}: {e}")
+    if ex.get("historial_db"):
+        try:
+            ruta = sync_comprobantes.ruta_historial()
+            if not ruta.exists():
+                datos = base64.b64decode(ex["historial_db"])
+                if datos.startswith(b"SQLite format 3"):
+                    ruta.parent.mkdir(parents=True, exist_ok=True)
+                    ruta.write_bytes(datos)
+                    hechos["historial"] = True
+        except Exception as e:
+            logger.error(f"Restaurar: no se pudo devolver historial.db: {e}")
+    return hechos
+
+
 async def _create_backup(label: str = "manual") -> dict:
     backup_data = await _backup_payload(label)
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -1615,6 +1700,11 @@ async def _daily_auto_backup():
 @api_router.get("/backup/download")
 async def download_full_backup():
     backup_data = await _backup_payload("descarga")
+    extras = await asyncio.to_thread(_extras_respaldo)
+    backup_data["_extras"] = extras
+    backup_data["_meta"]["extras"] = {"imagenes": len(extras["archivos"]),
+                                      "historial_comprobantes": bool(extras["historial_db"]),
+                                      "licencia": bool(extras["licencia"])}
     ts = datetime.now().strftime("%Y-%m-%d_%H%M")
     filename = f"CinemaReservas_copia_{ts}.json"
     content = json.dumps(backup_data, ensure_ascii=False, indent=1, default=str)
@@ -1727,11 +1817,16 @@ async def _restore_from_data(backup_data) -> dict:
         restored[cname] = len(clean_docs)
     if _using_embedded:
         await _save_embedded_data()
+    extras = await asyncio.to_thread(_restaurar_extras, backup_data.get("_extras"))
     total = sum(restored.values())
-    return {"success": True, "restored": restored, "total": total,
+    msg = f"Copia restaurada: {restored.get('reservations', 0)} reservas y {restored.get('socios', 0)} socios."
+    if extras["imagenes"]:
+        msg += f" Se devolvieron {extras['imagenes']} imágenes de comprobantes."
+    if extras["historial"]:
+        msg += " Se restauró el historial del programa Comprobantes."
+    return {"success": True, "restored": restored, "total": total, "extras": extras,
             "reservations": restored.get("reservations", 0), "socios": restored.get("socios", 0),
-            "message": f"Copia restaurada: {restored.get('reservations', 0)} reservas y "
-                       f"{restored.get('socios', 0)} socios."}
+            "message": msg}
 
 
 _COL_NAMES_ES = {"reservations": "Reservas", "socios": "Socios", "metas": "Metas", "app_settings": "Ajustes",

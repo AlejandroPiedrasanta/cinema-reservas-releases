@@ -25,7 +25,7 @@ El servidor queda en segundo plano; el DMG trae `Detener Cinema Reservas.command
 
 ## Como fabricarlo
 **Opcion A – GitHub (no necesitas Mac):**
-1. Sube la carpeta `3_CODIGO_FUENTE` a un repo **privado** de GitHub (su contenido va en la raiz del repo).
+1. Sube la carpeta `PROGRAMA` a un repo **privado** de GitHub (su contenido va en la raiz del repo).
 2. Pestana **Actions → Instalador macOS → Run workflow**.
 3. En ~10 min descargas los dos `.dmg` de **Artifacts**.
 
@@ -33,9 +33,9 @@ El servidor queda en segundo plano; el DMG trae `Detener Cinema Reservas.command
 ```bash
 brew install create-dmg
 python3 -m pip install PySide6 pyinstaller -r ../app_servidor/requirements.txt
-cd 3_CODIGO_FUENTE/constructor_instalador_mac && ./build_mac.sh
+cd PROGRAMA/constructor_instalador_mac && ./build_mac.sh
 ```
-El `.dmg` queda en `1_INSTALADOR_PARA_CLIENTES`.
+El `.dmg` queda en `INSTALADOR`.
 
 ## Aviso importante: "no se puede abrir" (Gatekeeper)
 Sin cuenta de Apple Developer ($99/año) la app NO esta firmada ni notarizada. Al descargarla de

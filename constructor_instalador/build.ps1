@@ -7,7 +7,7 @@
 # Uso:  powershell -ExecutionPolicy Bypass -File build.ps1 [-EmbedZip ruta\python-3.12.x-embed-amd64.zip]
 param(
     [string]$EmbedZip = "$PSScriptRoot\python-embed\python-3.12.10-embed-amd64.zip",
-    [string]$Out = (Resolve-Path "$PSScriptRoot\..\..\1_INSTALADOR_PARA_CLIENTES").Path
+    [string]$Out = (Resolve-Path "$PSScriptRoot\..\..\INSTALADOR").Path
 )
 $ErrorActionPreference = "Stop"
 $here = $PSScriptRoot

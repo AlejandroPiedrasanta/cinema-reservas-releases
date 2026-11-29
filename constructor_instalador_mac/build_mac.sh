@@ -10,7 +10,7 @@ SRV=../app_servidor
 UI=../constructor_instalador
 VER=$(tr -d '[:space:]' < "$SRV/version.txt")
 ARCH=$(uname -m)                    # arm64 (Apple Silicon) | x86_64 (Intel)
-OUT="${OUT_DIR:-../../1_INSTALADOR_PARA_CLIENTES}"
+OUT="${OUT_DIR:-../../INSTALADOR}"
 APP="Cinema Reservas.app"
 PY="${PYTHON:-python3}"
 

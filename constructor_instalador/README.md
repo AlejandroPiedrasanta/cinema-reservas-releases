@@ -1,6 +1,6 @@
 ﻿# Instalador Cinema Reservas (Windows)
 
-`build.ps1` genera `CinemaReservas-<versión>-Setup.exe` en `1_INSTALADOR_PARA_CLIENTES`.
+`build.ps1` genera `CinemaReservas-<versión>-Setup.exe` en `INSTALADOR`.
 Requiere: `py -m pip install PySide6 pyinstaller pywebview` y
 `python-embed\python-3.12.10-embed-amd64.zip`. Node.js es opcional (recompila `ui_web\app.css`).
 
