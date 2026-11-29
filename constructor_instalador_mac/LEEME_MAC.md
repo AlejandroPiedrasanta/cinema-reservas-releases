@@ -62,4 +62,4 @@ Comparte con Windows: `app_servidor/` (app + `license_core.py`) y `constructor_i
 
 ## Prueba automatica en Mac
 
-El workflow «Instalador macOS» del repo publico cinema-reservas-releases fabrica los dos .dmg en Macs reales de GitHub (macos-15 y macos-15-intel), abre la app con `--uitest` (licencia -> arranque -> ventana de la app -> cerrar, con capturas) y solo adjunta los .dmg al release si la prueba pasa. Las capturas quedan en el run, en «Artifacts».
+El workflow «Instalador macOS» del repo publico cinema-reservas fabrica los dos .dmg en Macs reales de GitHub (macos-15 y macos-15-intel), abre la app con `--uitest` (licencia -> arranque -> ventana de la app -> cerrar, con capturas) y solo adjunta los .dmg al release si la prueba pasa. Las capturas quedan en el run, en «Artifacts».

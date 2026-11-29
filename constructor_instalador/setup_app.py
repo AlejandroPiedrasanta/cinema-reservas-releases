@@ -58,7 +58,7 @@ def _version() -> str:
 
 
 LAUNCHER_DIR = "_lanzador"          # librerias del lanzador (junto a CinemaProductions.exe)
-RELEASES_URL = "https://github.com/AlejandroPiedrasanta/cinema-reservas-releases"
+RELEASES_URL = "https://github.com/alejandropiedrasanta1-ui/cinema-reservas"
 
 
 def installed_version(t: Path) -> str:

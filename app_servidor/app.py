@@ -2273,7 +2273,7 @@ async def _fetch_github_version() -> dict:
 #   macOS   -> CinemaReservas-X.Y.Z-arm64.dmg / CinemaReservas-X.Y.Z-x86_64.dmg
 # La app descarga el instalador de su sistema y lo abre (los datos se conservan).
 MANAGED_UPDATE_REPO = (os.environ.get("CP_UPDATE_REPO")
-                       or "https://github.com/AlejandroPiedrasanta/cinema-reservas-releases")
+                       or "https://github.com/alejandropiedrasanta1-ui/cinema-reservas")
 
 
 def _is_managed_install() -> bool:
