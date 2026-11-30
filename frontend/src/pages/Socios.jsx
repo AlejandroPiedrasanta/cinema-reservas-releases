@@ -8,6 +8,7 @@ import SocioForm from "@/components/SocioForm";
 import PartnerDebtBanner from "@/components/PartnerDebtBanner";
 import PageHeader from "@/components/PageHeader";
 import SocioProfileModal from "@/components/SocioProfileModal";
+import SocioAvatarUpload from "@/components/SocioAvatarUpload";
 import { apiMsg, localDate } from "@/lib/apiMsg";
 
 // Ordena eventos por fecha: próximos ascendentes primero, luego pasados descendentes
@@ -423,25 +424,20 @@ export default function Socios() {
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-3">
                     <GripVertical size={14} className="text-slate-300 hover:text-slate-500 transition-colors cursor-grab shrink-0" />
+                    <SocioAvatarUpload socio={socio} size={52} onChanged={() => load({ silent: true })}
+                      badge={<div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white flex items-center justify-center shadow-sm pointer-events-none" title={socio.role}>
+                        <RoleIcon size={11} className="text-slate-600" />
+                      </div>} />
                     <button
                       type="button"
                       onClick={() => setProfileSocio(socio)}
                       onMouseDown={e => e.stopPropagation()}
                       draggable={false}
                       data-testid={`open-profile-${socio.id}`}
-                      className="flex items-center gap-3 text-left rounded-2xl -m-1 p-1 hover:bg-white/40 transition-colors group/profile"
+                      className="flex items-center gap-3 text-left rounded-2xl -m-1 p-1 hover:bg-white/40 transition-colors group/profile min-w-0"
                       title="Ver perfil completo del socio"
                     >
-                      <motion.div className="relative" whileHover={{ scale: 1.08, rotate: -3 }} transition={{ type: "spring", stiffness: 400, damping: 15 }}>
-                        {socio.photo && socio.photo_content_type
-                          ? <img src={`data:${socio.photo_content_type};base64,${socio.photo}`} alt={socio.name} loading="lazy" decoding="async" className="w-13 h-13 w-[52px] h-[52px] rounded-2xl object-cover ring-2 ring-white/60 shadow-md" />
-                          : <div className="w-[52px] h-[52px] rounded-2xl btn-primary flex items-center justify-center ring-2 ring-white/60 shadow-md"><span className="text-xl font-black text-white">{socio.name?.charAt(0).toUpperCase()}</span></div>
-                        }
-                        <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white flex items-center justify-center shadow-sm">
-                          <RoleIcon size={11} className="text-slate-600" />
-                        </div>
-                      </motion.div>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-sm font-black text-slate-900 group-hover/profile:text-indigo-600 transition-colors">{socio.name}</p>
                         <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${ROLE_COLORS[socio.role] || ROLE_COLORS["Asistente"]}`}>{socio.role}</span>
                         {socio.phone && <p className="text-[10px] text-slate-400 mt-0.5">{socio.phone}</p>}
@@ -618,7 +614,8 @@ export default function Socios() {
 
       {profileSocio && (
         <SocioProfileModal
-          socio={profileSocio}
+          socio={socios.find(x => x.id === profileSocio.id) || profileSocio}
+          onPhotoChanged={() => load({ silent: true })}
           events={getEventsForSocio(profileSocio.id)}
           formatCurrency={formatCurrency}
           onTogglePayment={togglePayment}

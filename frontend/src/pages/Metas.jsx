@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { getMetasProgress, upsertMeta } from "@/lib/api";
 import { motion, AnimatePresence } from "framer-motion";
-import { Target, TrendingUp, Wallet, DollarSign, Trophy, Flame, ChevronLeft, ChevronRight, Sparkles, Rocket, Star, X, Edit3, Check, Award, Plane, Car, Home, Globe, ImagePlus, Upload, Camera, Trash2, Zap, Wand2 } from "lucide-react";
+import { Target, TrendingUp, Wallet, DollarSign, Trophy, Flame, ChevronLeft, ChevronRight, Sparkles, Rocket, Star, X, Edit3, Check, Award, Plane, Car, Home, Globe, ImagePlus, Upload, Camera, Trash2, Zap, Wand2, Loader2 } from "lucide-react";
 import { useSettings } from "@/context/SettingsContext";
 import { useToast } from "@/hooks/use-toast";
 import { celebrateGoalReached, fireConfetti, triggerSidebarSweep } from "@/lib/celebrations";
@@ -10,6 +10,7 @@ import PageHeader from "@/components/PageHeader";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import * as SliderPrimitive from "@radix-ui/react-slider";
 import { apiMsg } from "@/lib/apiMsg";
+import { removeBackground, trimTransparent, shrinkImage } from "@/lib/imageTools";
 
 const MONTHS_ES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 const MONTHS_SHORT = ["ENE","FEB","MAR","ABR","MAY","JUN","JUL","AGO","SEP","OCT","NOV","DIC"];
@@ -564,6 +565,7 @@ const TRANSITIONS = {
 };
 
 function GoalDreamImage({ year, type }) {
+  const { toast } = useToast();
   const LS_KEY = `cp:metas:dreamImageV2:${type}:${year}`;
   const DEFAULT_STATE = { images: [], intervalSec: 5, transition: "fade" };
 
@@ -616,13 +618,32 @@ function GoalDreamImage({ year, type }) {
   }, [state.images.length, state.intervalSec]);
 
   const current = state.images[idx] || null;
+  const [dropOver, setDropOver] = useState(false);
+  const [working, setWorking] = useState(null);     // null | porcentaje 0..100
+
+  const onDropImage = async (e) => {
+    e.preventDefault(); e.stopPropagation(); setDropOver(false);
+    const file = Array.from(e.dataTransfer?.files || []).find((f) => f.type.startsWith("image/"));
+    if (!file || working != null) return;
+    setWorking(0);
+    const { src, removed } = await prepareGoalImage(file, (p) => setWorking(p));
+    const images = [...state.images, newImage(src)];
+    persist({ ...state, images });
+    setIdx(images.length - 1);
+    setWorking(null);
+    toast({ title: removed ? "Imagen lista, sin fondo" : "Imagen agregada",
+            description: removed ? undefined : "No se pudo quitar el fondo (¿sin internet?). Se usó tal cual." });
+  };
 
   return (
     <>
       <div
-        className="relative w-full sm:w-48 md:w-52 lg:w-56 aspect-[4/5] flex-shrink-0 cursor-pointer group"
+        className={`relative w-full sm:w-48 md:w-52 lg:w-56 aspect-[4/5] flex-shrink-0 cursor-pointer group rounded-3xl transition-shadow ${dropOver ? "ring-4 ring-indigo-400/70 bg-indigo-50/40" : ""}`}
         style={{ overflow: "visible", zIndex: 50 }}
-        onClick={() => setModalOpen(true)}
+        onDragOver={(e) => { e.preventDefault(); setDropOver(true); }}
+        onDragLeave={() => setDropOver(false)}
+        onDrop={onDropImage}
+        onClick={() => { if (working == null) setModalOpen(true); }}
         data-testid="goal-dream-image"
         title={current ? "Editar imágenes de meta" : "Subir imagen de meta"}
       >
@@ -680,9 +701,26 @@ function GoalDreamImage({ year, type }) {
                 <ImagePlus size={32} strokeWidth={1.5} />
               </div>
               <p className="text-[10px] font-bold uppercase tracking-widest mt-2">Imagen de tu meta</p>
+              <p className="text-[10px] mt-1 text-center px-3">Arrastra una foto aquí: el fondo se quita solo</p>
             </motion.div>
           )}
         </AnimatePresence>
+        {(working != null || dropOver) && (
+          <div className="absolute inset-0 rounded-3xl bg-white/80 backdrop-blur-sm flex flex-col items-center justify-center text-indigo-600 z-[70]" data-testid="goal-image-working">
+            {working != null ? (
+              <>
+                <Loader2 size={28} className="animate-spin" />
+                <p className="text-[11px] font-black mt-2">Quitando el fondo…</p>
+                {working > 0 && <p className="text-[10px] font-bold text-slate-500">{working}%</p>}
+              </>
+            ) : (
+              <>
+                <ImagePlus size={30} />
+                <p className="text-[11px] font-black mt-2">Suelta la imagen</p>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       <GoalImageModal
@@ -713,6 +751,19 @@ function newImage(src) {
     onTop: false,
     shadow: { on: false, blur: 18, offX: 0, offY: 10, color: "#000000", strength: 0.45 },
   };
+}
+
+// Imagen de meta lista para usar: se le quita el fondo (IA en el navegador), se recorta al
+// objeto y se achica. Sin internet o si falla, se usa la imagen tal cual.
+async function prepareGoalImage(file, onProgress) {
+  try {
+    const cut = await removeBackground(file, onProgress);
+    const trimmed = await trimTransparent(cut);
+    const small = await shrinkImage(trimmed, { max: 900, keepAlpha: true });
+    return { src: await fileToDataUrl(small), removed: true };
+  } catch {
+    return { src: await fileToDataUrl(file), removed: false };
+  }
 }
 
 function hexToRgba(hex, alpha = 1) {
@@ -800,6 +851,7 @@ function GoalImageModal({ open, onClose, state, onChange, activeIdx, setActiveId
   const [draft, setDraft] = useState(state);
   const [selectedIdx, setSelectedIdx] = useState(activeIdx);
   const [dirty, setDirty] = useState(false);
+  const [processing, setProcessing] = useState(false);
 
   // Al abrir: clonar el estado actual como borrador
   useEffect(() => {
@@ -830,8 +882,9 @@ function GoalImageModal({ open, onClose, state, onChange, activeIdx, setActiveId
     const newOnes = [];
     for (const f of arr) {
       if (!f.type.startsWith("image/")) continue;
-      try { newOnes.push(newImage(await fileToDataUrl(f))); } catch { /* skip */ }
+      try { setProcessing(true); newOnes.push(newImage((await prepareGoalImage(f)).src)); } catch { /* skip */ }
     }
+    setProcessing(false);
     if (!newOnes.length) return;
     setSelectedIdx(draft.images.length);
     setDraft((prev) => ({ ...prev, images: [...prev.images, ...newOnes] }));
@@ -1104,7 +1157,7 @@ function GoalImageModal({ open, onClose, state, onChange, activeIdx, setActiveId
                   boxShadow: "0 6px 18px -6px rgba(99,102,241,0.55), inset 0 1px 0 rgba(255,255,255,0.35)",
                 }}
                 data-testid="goal-modal-upload">
-                <Upload size={11} strokeWidth={2.6} /> Subir
+                {processing ? <><Loader2 size={11} className="animate-spin" /> Quitando fondo…</> : <><Upload size={11} strokeWidth={2.6} /> Subir</>}
               </button>
               <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={onPick} data-testid="goal-modal-file-input" />
             </div>
@@ -1535,6 +1588,7 @@ export default function Metas() {
     <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto" data-testid="metas-page">
       {/* Header */}
       <PageHeader
+        keepGradient
         icon={Target}
         title={es ? "Metas" : "Goals"}
         subtitle={isGastos

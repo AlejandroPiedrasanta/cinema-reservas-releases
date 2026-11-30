@@ -2112,3 +2112,175 @@ html.cp-quiet *, html.cp-quiet *::before, html.cp-quiet *::after {
 /* Formulario de reserva: campo obligatorio que falta */
 .cp-rf-err .cp-rf-input { border-color: #fb7185 !important; box-shadow: 0 0 0 4px rgba(244, 63, 94, 0.12) !important; }
 .cp-rf-err > p:first-child { color: #e11d48 !important; }
+
+
+/* ── Calendario: entrada de los días y onda en los días que faltan para el próximo evento ── */
+@keyframes cal-in { from { opacity: 0; transform: translateY(8px) scale(.94); } to { opacity: 1; transform: none; } }
+.cal-cell-in { animation: cal-in .42s cubic-bezier(.22, 1, .36, 1) backwards; }
+/* la entrada es corta y deja los días a la vista: nunca se congela con el ahorro de energía */
+html.cp-quiet .cal-cell-in { animation-play-state: running !important; }
+@keyframes cal-wave { 0%, 100% { opacity: 0; } 45% { opacity: 1; } }
+.cal-countdown { background-image: linear-gradient(135deg, rgba(139, 92, 246, .10), rgba(236, 72, 153, .06)) !important; }
+.cal-countdown::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1.5px var(--cw, #8b5cf6), 0 0 16px -4px var(--cw, #8b5cf6);
+  opacity: 0; animation: cal-wave 2.8s ease-in-out infinite; animation-delay: var(--cw-delay, 0s);
+}
+@keyframes cal-box-ring { 0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, .55); } 100% { box-shadow: 0 0 0 14px rgba(255, 255, 255, 0); } }
+.cal-countdown-box::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  animation: cal-box-ring 2.2s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cal-cell-in, .cal-countdown::after, .cal-countdown-box::before { animation: none; }
+}
+
+/* ── Color de la app en TODAS las páginas: los acentos índigo/violeta escritos en las pantallas
+   siguen el color elegido en Apariencia (con tonos claros y oscuros). Generado solo con las
+   clases que usan las pantallas. ── */
+.accent-indigo-500{accent-color:var(--t-from) !important}
+.accent-indigo-600{accent-color:color-mix(in srgb, var(--t-from) 86%, black) !important}
+.bg-indigo-100{background-color:color-mix(in srgb, var(--t-from) 14%, white) !important}
+.bg-indigo-100\180{background-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 14%, white) 80%, transparent) !important}
+.bg-indigo-200\130{background-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 26%, white) 30%, transparent) !important}
+.bg-indigo-200\140{background-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 26%, white) 40%, transparent) !important}
+.bg-indigo-200\150{background-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 26%, white) 50%, transparent) !important}
+.bg-indigo-400{background-color:color-mix(in srgb, var(--t-from) 68%, white) !important}
+.bg-indigo-50{background-color:color-mix(in srgb, var(--t-from) 7%, white) !important}
+.bg-indigo-50\120{background-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 7%, white) 20%, transparent) !important}
+.bg-indigo-50\140{background-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 7%, white) 40%, transparent) !important}
+.bg-indigo-50\160{background-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 7%, white) 60%, transparent) !important}
+.bg-indigo-50\170{background-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 7%, white) 70%, transparent) !important}
+.bg-indigo-50\180{background-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 7%, white) 80%, transparent) !important}
+.bg-indigo-500{background-color:var(--t-from) !important}
+.bg-indigo-500\120{background-color:color-mix(in srgb, var(--t-from) 20%, transparent) !important}
+.bg-indigo-600{background-color:color-mix(in srgb, var(--t-from) 86%, black) !important}
+.bg-violet-100{background-color:color-mix(in srgb, var(--t-from) 14%, white) !important}
+.bg-violet-50{background-color:color-mix(in srgb, var(--t-from) 7%, white) !important}
+.bg-violet-500\115{background-color:color-mix(in srgb, var(--t-from) 15%, transparent) !important}
+.bg-violet-600{background-color:color-mix(in srgb, var(--t-from) 86%, black) !important}
+.border-indigo-100{border-color:color-mix(in srgb, var(--t-from) 14%, white) !important}
+.border-indigo-100\160{border-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 14%, white) 60%, transparent) !important}
+.border-indigo-100\180{border-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 14%, white) 80%, transparent) !important}
+.border-indigo-200{border-color:color-mix(in srgb, var(--t-from) 26%, white) !important}
+.border-indigo-200\160{border-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 26%, white) 60%, transparent) !important}
+.border-indigo-200\170{border-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 26%, white) 70%, transparent) !important}
+.border-indigo-300{border-color:color-mix(in srgb, var(--t-from) 42%, white) !important}
+.border-indigo-300\170{border-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 42%, white) 70%, transparent) !important}
+.border-indigo-400{border-color:color-mix(in srgb, var(--t-from) 68%, white) !important}
+.border-indigo-500{border-color:var(--t-from) !important}
+.border-indigo-600{border-color:color-mix(in srgb, var(--t-from) 86%, black) !important}
+.border-violet-100{border-color:color-mix(in srgb, var(--t-from) 14%, white) !important}
+.border-violet-200{border-color:color-mix(in srgb, var(--t-from) 26%, white) !important}
+.border-violet-200\170{border-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 26%, white) 70%, transparent) !important}
+.border-violet-400{border-color:color-mix(in srgb, var(--t-from) 68%, white) !important}
+.focus-visible\1ring-violet-400\140:focus-visible{--tw-ring-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 68%, white) 40%, transparent) !important}
+.focus\1border-indigo-300:focus{border-color:color-mix(in srgb, var(--t-from) 42%, white) !important}
+.focus\1border-indigo-400:focus{border-color:color-mix(in srgb, var(--t-from) 68%, white) !important}
+.focus\1border-violet-400:focus{border-color:color-mix(in srgb, var(--t-from) 68%, white) !important}
+.focus\1ring-indigo-100:focus{--tw-ring-color:color-mix(in srgb, var(--t-from) 14%, white) !important}
+.focus\1ring-indigo-300:focus{--tw-ring-color:color-mix(in srgb, var(--t-from) 42%, white) !important}
+.focus\1ring-indigo-400\150:focus{--tw-ring-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 68%, white) 50%, transparent) !important}
+.focus\1ring-indigo-400\160:focus{--tw-ring-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 68%, white) 60%, transparent) !important}
+.focus\1ring-violet-500\110:focus{--tw-ring-color:color-mix(in srgb, var(--t-from) 10%, transparent) !important}
+.from-indigo-400{--tw-gradient-from:color-mix(in srgb, var(--t-from) 68%, white) var(--tw-gradient-from-position) !important;--tw-gradient-to:transparent var(--tw-gradient-to-position) !important;--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to) !important}
+.from-indigo-50{--tw-gradient-from:color-mix(in srgb, var(--t-from) 7%, white) var(--tw-gradient-from-position) !important;--tw-gradient-to:transparent var(--tw-gradient-to-position) !important;--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to) !important}
+.from-indigo-50\160{--tw-gradient-from:color-mix(in srgb, color-mix(in srgb, var(--t-from) 7%, white) 60%, transparent) var(--tw-gradient-from-position) !important;--tw-gradient-to:transparent var(--tw-gradient-to-position) !important;--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to) !important}
+.from-indigo-50\170{--tw-gradient-from:color-mix(in srgb, color-mix(in srgb, var(--t-from) 7%, white) 70%, transparent) var(--tw-gradient-from-position) !important;--tw-gradient-to:transparent var(--tw-gradient-to-position) !important;--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to) !important}
+.from-indigo-500{--tw-gradient-from:var(--t-from) var(--tw-gradient-from-position) !important;--tw-gradient-to:transparent var(--tw-gradient-to-position) !important;--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to) !important}
+.from-indigo-600{--tw-gradient-from:color-mix(in srgb, var(--t-from) 86%, black) var(--tw-gradient-from-position) !important;--tw-gradient-to:transparent var(--tw-gradient-to-position) !important;--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to) !important}
+.from-violet-100{--tw-gradient-from:color-mix(in srgb, var(--t-from) 14%, white) var(--tw-gradient-from-position) !important;--tw-gradient-to:transparent var(--tw-gradient-to-position) !important;--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to) !important}
+.from-violet-400{--tw-gradient-from:color-mix(in srgb, var(--t-from) 68%, white) var(--tw-gradient-from-position) !important;--tw-gradient-to:transparent var(--tw-gradient-to-position) !important;--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to) !important}
+.from-violet-50\150{--tw-gradient-from:color-mix(in srgb, color-mix(in srgb, var(--t-from) 7%, white) 50%, transparent) var(--tw-gradient-from-position) !important;--tw-gradient-to:transparent var(--tw-gradient-to-position) !important;--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to) !important}
+.from-violet-500{--tw-gradient-from:var(--t-from) var(--tw-gradient-from-position) !important;--tw-gradient-to:transparent var(--tw-gradient-to-position) !important;--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to) !important}
+.hover\1bg-indigo-100:hover{background-color:color-mix(in srgb, var(--t-from) 14%, white) !important}
+.hover\1bg-indigo-100\180:hover{background-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 14%, white) 80%, transparent) !important}
+.hover\1bg-indigo-200:hover{background-color:color-mix(in srgb, var(--t-from) 26%, white) !important}
+.hover\1bg-indigo-50:hover{background-color:color-mix(in srgb, var(--t-from) 7%, white) !important}
+.hover\1bg-indigo-50\140:hover{background-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 7%, white) 40%, transparent) !important}
+.hover\1bg-indigo-50\150:hover{background-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 7%, white) 50%, transparent) !important}
+.hover\1bg-indigo-500\190:hover{background-color:color-mix(in srgb, var(--t-from) 90%, transparent) !important}
+.hover\1bg-indigo-700:hover{background-color:color-mix(in srgb, var(--t-from) 72%, black) !important}
+.hover\1bg-violet-700:hover{background-color:color-mix(in srgb, var(--t-from) 72%, black) !important}
+.hover\1border-indigo-200:hover{border-color:color-mix(in srgb, var(--t-from) 26%, white) !important}
+.hover\1border-indigo-300:hover{border-color:color-mix(in srgb, var(--t-from) 42%, white) !important}
+.hover\1border-indigo-300\170:hover{border-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 42%, white) 70%, transparent) !important}
+.hover\1border-indigo-400:hover{border-color:color-mix(in srgb, var(--t-from) 68%, white) !important}
+.hover\1border-indigo-500:hover{border-color:var(--t-from) !important}
+.hover\1border-violet-300:hover{border-color:color-mix(in srgb, var(--t-from) 42%, white) !important}
+.hover\1from-indigo-600:hover{--tw-gradient-from:color-mix(in srgb, var(--t-from) 86%, black) var(--tw-gradient-from-position) !important;--tw-gradient-to:transparent var(--tw-gradient-to-position) !important;--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to) !important}
+.hover\1ring-indigo-300:hover{--tw-ring-color:color-mix(in srgb, var(--t-from) 42%, white) !important}
+.hover\1text-indigo-300:hover{color:color-mix(in srgb, var(--t-from) 42%, white) !important}
+.hover\1text-indigo-600:hover{color:color-mix(in srgb, var(--t-from) 86%, black) !important}
+.hover\1text-indigo-700:hover{color:color-mix(in srgb, var(--t-from) 72%, black) !important}
+.hover\1text-indigo-800:hover{color:color-mix(in srgb, var(--t-from) 56%, black) !important}
+.hover\1text-violet-600:hover{color:color-mix(in srgb, var(--t-from) 86%, black) !important}
+.hover\1text-violet-800:hover{color:color-mix(in srgb, var(--t-from) 56%, black) !important}
+.hover\1to-indigo-700:hover{--tw-gradient-to:color-mix(in srgb, var(--t-from) 72%, black) var(--tw-gradient-to-position) !important}
+.hover\1to-violet-700:hover{--tw-gradient-to:color-mix(in srgb, var(--t-from) 72%, black) var(--tw-gradient-to-position) !important}
+.profile\1text-indigo-600{color:color-mix(in srgb, var(--t-from) 86%, black) !important}
+.ring-indigo-100{--tw-ring-color:color-mix(in srgb, var(--t-from) 14%, white) !important}
+.ring-indigo-200\160{--tw-ring-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 26%, white) 60%, transparent) !important}
+.ring-indigo-300\170{--tw-ring-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 42%, white) 70%, transparent) !important}
+.ring-indigo-400{--tw-ring-color:color-mix(in srgb, var(--t-from) 68%, white) !important}
+.ring-indigo-400\170{--tw-ring-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 68%, white) 70%, transparent) !important}
+.ring-indigo-500{--tw-ring-color:var(--t-from) !important}
+.ring-violet-100{--tw-ring-color:color-mix(in srgb, var(--t-from) 14%, white) !important}
+.ring-violet-300\150{--tw-ring-color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 42%, white) 50%, transparent) !important}
+.ring-violet-500\110{--tw-ring-color:color-mix(in srgb, var(--t-from) 10%, transparent) !important}
+.shadow-indigo-100{--tw-shadow-color:color-mix(in srgb, var(--t-from) 14%, white) !important;--tw-shadow:var(--tw-shadow-colored) !important}
+.text-indigo-100\180{color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 14%, white) 80%, transparent) !important}
+.text-indigo-200{color:color-mix(in srgb, var(--t-from) 26%, white) !important}
+.text-indigo-400{color:color-mix(in srgb, var(--t-from) 68%, white) !important}
+.text-indigo-400\190{color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 68%, white) 90%, transparent) !important}
+.text-indigo-500{color:var(--t-from) !important}
+.text-indigo-500\170{color:color-mix(in srgb, var(--t-from) 70%, transparent) !important}
+.text-indigo-600{color:color-mix(in srgb, var(--t-from) 86%, black) !important}
+.text-indigo-700{color:color-mix(in srgb, var(--t-from) 72%, black) !important}
+.text-indigo-700\180{color:color-mix(in srgb, color-mix(in srgb, var(--t-from) 72%, black) 80%, transparent) !important}
+.text-indigo-800{color:color-mix(in srgb, var(--t-from) 56%, black) !important}
+.text-violet-500{color:var(--t-from) !important}
+.text-violet-500\170{color:color-mix(in srgb, var(--t-from) 70%, transparent) !important}
+.text-violet-600{color:color-mix(in srgb, var(--t-from) 86%, black) !important}
+.text-violet-700{color:color-mix(in srgb, var(--t-from) 72%, black) !important}
+.text-violet-800{color:color-mix(in srgb, var(--t-from) 56%, black) !important}
+.text-violet-900{color:color-mix(in srgb, var(--t-from) 42%, black) !important}
+.to-indigo-100{--tw-gradient-to:color-mix(in srgb, var(--t-from) 14%, white) var(--tw-gradient-to-position) !important}
+.to-indigo-50{--tw-gradient-to:color-mix(in srgb, var(--t-from) 7%, white) var(--tw-gradient-to-position) !important}
+.to-indigo-50\140{--tw-gradient-to:color-mix(in srgb, color-mix(in srgb, var(--t-from) 7%, white) 40%, transparent) var(--tw-gradient-to-position) !important}
+.to-indigo-50\160{--tw-gradient-to:color-mix(in srgb, color-mix(in srgb, var(--t-from) 7%, white) 60%, transparent) var(--tw-gradient-to-position) !important}
+.to-indigo-500{--tw-gradient-to:var(--t-to) var(--tw-gradient-to-position) !important}
+.to-indigo-600{--tw-gradient-to:var(--t-to) var(--tw-gradient-to-position) !important}
+.to-violet-500{--tw-gradient-to:var(--t-to) var(--tw-gradient-to-position) !important}
+.to-violet-600{--tw-gradient-to:var(--t-to) var(--tw-gradient-to-position) !important}
+.via-indigo-500{--tw-gradient-stops:var(--tw-gradient-from), var(--t-from) var(--tw-gradient-via-position), var(--tw-gradient-to) !important}
+.via-violet-500{--tw-gradient-stops:var(--tw-gradient-from), var(--t-from) var(--tw-gradient-via-position), var(--tw-gradient-to) !important}
+.via-violet-600{--tw-gradient-stops:var(--tw-gradient-from), color-mix(in srgb, var(--t-from) 86%, black) var(--tw-gradient-via-position), var(--tw-gradient-to) !important}
+.gradient-text { background-image: linear-gradient(135deg, var(--t-from) 0%, var(--t-to) 100%) !important; }
+
+/* ── Banner de Base de datos ── */
+@keyframes db-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+.db-float { animation: db-float 3.6s ease-in-out infinite; }
+@keyframes db-travel { 0% { left: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { left: calc(100% - 12px); opacity: 0; } }
+.db-travel { animation: db-travel 1.5s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .db-float, .db-travel { animation: none; } }
+
+/* ── Banner de Ajustes ── */
+@keyframes set-spin { to { transform: rotate(360deg); } }
+.set-spin { animation: set-spin 14s linear infinite; }
+.set-spin-rev { animation: set-spin 10s linear infinite reverse; }
+@media (prefers-reduced-motion: reduce) { .set-spin, .set-spin-rev { animation: none; } }
+
+/* ── Banner de Actualizaciones ── */
+@keyframes upd-rocket { 0%, 100% { transform: translate(-50%, -50%) translateY(4px) rotate(-6deg); } 50% { transform: translate(-50%, -50%) translateY(-8px) rotate(-6deg); } }
+.upd-rocket { animation: upd-rocket 2.6s ease-in-out infinite; }
+@keyframes upd-flame { 0%, 100% { transform: scaleY(1); opacity: .9; } 50% { transform: scaleY(.65); opacity: .6; } }
+.upd-flame { transform-origin: top; animation: upd-flame .35s ease-in-out infinite; }
+@keyframes upd-twinkle { 0%, 100% { opacity: .2; transform: scale(.7); } 50% { opacity: 1; transform: scale(1); } }
+.upd-twinkle { animation: upd-twinkle 2.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .upd-rocket, .upd-flame, .upd-twinkle { animation: none; } }
+
+/* ── Recordatorios: la campana se mueve de vez en cuando ── */
+@keyframes rem-ring { 0%, 70%, 100% { transform: rotate(0); } 75% { transform: rotate(14deg); } 80% { transform: rotate(-12deg); } 85% { transform: rotate(8deg); } 90% { transform: rotate(-5deg); } }
+.rem-ring { transform-origin: 50% 10%; animation: rem-ring 3.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .rem-ring { animation: none; } }

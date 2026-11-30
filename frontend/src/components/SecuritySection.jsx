@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Shield, KeyRound, Trash2, Loader2, Eye, EyeOff, MousePointer2, Copy, TextCursor, Lock, Clock, AlertTriangle, LockKeyhole, Bug, EyeClosed, Camera, MoveDiagonal, FileArchive, RotateCcw, Check, ShieldCheck } from "lucide-react";
+import { Smartphone, Shield, KeyRound, Trash2, Loader2, Eye, EyeOff, MousePointer2, Copy, TextCursor, Lock, Clock, AlertTriangle, LockKeyhole, Bug, EyeClosed, Camera, MoveDiagonal, FileArchive, RotateCcw, Check, ShieldCheck } from "lucide-react";
 import { useSettings } from "@/context/SettingsContext";
 import { useToast } from "@/hooks/use-toast";
 import { Section } from "@/components/appearance/SectionShell";
@@ -16,7 +16,7 @@ const PROTECTABLE_SECTIONS = [
   { key: "/calendario",    label: "Calendario" },
 ];
 
-export function SecuritySection() {
+export function SecuritySection({ children }) {
   const { language, security, refreshSecurity } = useSettings();
   const { toast } = useToast();
   const es = language === "es";
@@ -140,9 +140,9 @@ export function SecuritySection() {
       icon={Shield}
       isNew
       id="seguridad"
-      title={es ? "Seguridad" : "Security"}
-      desc={es ? "Contraseña de la app y protección de la página" : "App password and page protection"}
-      keywords="seguridad contraseña password bloquear proteccion clic derecho copiar pegar seleccionar texto pista candado lock"
+      title={es ? "Seguridad y acceso" : "Security & access"}
+      desc={es ? "Contraseña de la app y acceso desde el celular" : "App password and phone access"}
+      keywords="seguridad contraseña password candado lock celular telefono movil internet remoto qr acceso"
       badge={security.passwordEnabled && (
         <span className="flex items-center gap-1.5 text-[10px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700">
           <Lock size={10} /> {es ? "PROTEGIDA" : "PROTECTED"}
@@ -150,38 +150,6 @@ export function SecuritySection() {
       )}
     >
       <div className="space-y-5">
-
-        {/* ── Page protection toggle ── */}
-        <div className="flex items-center justify-between p-3.5 rounded-2xl glass border border-white/50">
-          <div className="flex-1 pr-3">
-            <p className="text-sm font-bold text-slate-700">{es ? "Protección de página" : "Page protection"}</p>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              {es ? "Bloquea clic derecho, copiar/pegar y selección de texto (los campos de escritura siguen funcionando)" : "Blocks right-click, copy/paste and text selection (input fields keep working)"}
-            </p>
-            <div className="flex flex-wrap gap-1.5 mt-2">
-              {[
-                { icon: MousePointer2, label: es ? "Clic derecho" : "Right-click" },
-                { icon: Copy, label: es ? "Copiar / Pegar" : "Copy / Paste" },
-                { icon: TextCursor, label: es ? "Seleccionar texto" : "Text selection" },
-              ].map(({ icon: Icon, label }) => (
-                <span key={label} className="flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
-                  <Icon size={9} /> {label}
-                </span>
-              ))}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleProtectionToggle}
-            data-testid="page-protection-toggle"
-            role="switch"
-            aria-checked={security.protectionEnabled}
-            className={`relative w-12 h-6 rounded-full transition-all flex-shrink-0 ${security.protectionEnabled ? "btn-primary" : "bg-slate-200"}`}>
-            <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${security.protectionEnabled ? "left-[26px]" : "left-0.5"}`} />
-          </button>
-        </div>
-
-        <div className="border-t border-white/40" />
 
         {/* ── App password ── */}
         <div>
@@ -267,231 +235,17 @@ export function SecuritySection() {
           )}
         </div>
 
-        {/* ══════════ NUEVA FUNCIÓN 1: Auto-bloqueo por inactividad ══════════ */}
-        <div className="border-t border-white/40 pt-5">
-          <div className="flex items-start gap-3 mb-3">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-amber-100 to-orange-100 flex items-center justify-center flex-shrink-0">
-              <Clock size={16} className="text-orange-600" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-black text-slate-700">
-                {es ? "Auto-bloqueo por inactividad" : "Auto-lock by inactivity"}
-              </p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                {es
-                  ? "Bloquea la app automáticamente después de X minutos sin actividad (requiere contraseña activa)"
-                  : "Locks the app after X minutes of inactivity"}
+        {children && (
+          <div className="border-t border-white/40 pt-5">
+            <div className="flex items-center gap-2 mb-3">
+              <Smartphone size={13} className="text-slate-400" />
+              <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest">
+                {es ? "Acceso desde el celular" : "Phone access"}
               </p>
             </div>
-            <button type="button"
-              onClick={() => saveAdvCfg({ auto_lock_enabled: !advCfg.auto_lock_enabled })}
-              disabled={!security.passwordEnabled || advSaving}
-              data-testid="auto-lock-toggle"
-              role="switch"
-              aria-checked={advCfg.auto_lock_enabled}
-              className={`relative w-12 h-6 rounded-full transition-all flex-shrink-0 ${advCfg.auto_lock_enabled ? "btn-primary" : "bg-slate-200"} ${!security.passwordEnabled ? "opacity-40 cursor-not-allowed" : ""}`}>
-              <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${advCfg.auto_lock_enabled ? "left-[26px]" : "left-0.5"}`} />
-            </button>
+            {children}
           </div>
-
-          {!security.passwordEnabled && (
-            <div className="flex items-center gap-2 text-[10px] text-amber-600 bg-amber-50 border border-amber-200 rounded-xl p-2 mb-3">
-              <AlertTriangle size={12} className="flex-shrink-0" />
-              <span>{es ? "Activa primero una contraseña de la app" : "Enable app password first"}</span>
-            </div>
-          )}
-
-          <AnimatePresence>
-            {advCfg.auto_lock_enabled && security.passwordEnabled && (
-              <motion.div
-                initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}
-                transition={{ duration: 0.2 }}
-                className="pl-12 space-y-2 overflow-hidden">
-                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                  {es ? "Bloquear después de" : "Lock after"}
-                </p>
-                <div className="grid grid-cols-6 gap-1.5">
-                  {[1, 3, 5, 10, 15, 30].map(m => (
-                    <motion.button key={m}
-                      whileHover={{ scale: 1.05, y: -2 }} whileTap={{ scale: 0.95 }}
-                      onClick={() => saveAdvCfg({ auto_lock_minutes: m })}
-                      className={`py-2 rounded-xl text-[11px] font-black transition-all ${
-                        advCfg.auto_lock_minutes === m ? "btn-primary text-white shadow-lg" : "bg-white/70 text-slate-500 hover:bg-white"
-                      }`}
-                      data-testid={`auto-lock-${m}min`}>
-                      {m}m
-                    </motion.button>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* ══════════ NUEVA FUNCIÓN 2: Límite de intentos fallidos ══════════ */}
-        <div className="border-t border-white/40 pt-5">
-          <div className="flex items-start gap-3 mb-3">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-red-100 to-rose-100 flex items-center justify-center flex-shrink-0">
-              <AlertTriangle size={16} className="text-red-600" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-black text-slate-700">
-                {es ? "Límite de intentos fallidos" : "Failed attempts limit"}
-              </p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                {es
-                  ? "Bloquea el acceso temporalmente tras varios intentos incorrectos"
-                  : "Temporarily blocks access after multiple failed attempts"}
-              </p>
-            </div>
-          </div>
-
-          <div className="pl-12 space-y-3">
-            <div>
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                {es ? "Intentos máximos" : "Max attempts"}
-              </p>
-              <div className="grid grid-cols-5 gap-1.5">
-                {[3, 5, 7, 10, 15].map(n => (
-                  <motion.button key={n}
-                    whileHover={{ scale: 1.05, y: -2 }} whileTap={{ scale: 0.95 }}
-                    onClick={() => saveAdvCfg({ max_attempts: n })}
-                    className={`py-2 rounded-xl text-[11px] font-black transition-all ${
-                      advCfg.max_attempts === n ? "bg-red-500 text-white shadow-lg" : "bg-white/70 text-slate-500 hover:bg-white"
-                    }`}
-                    data-testid={`max-attempts-${n}`}>
-                    {n}
-                  </motion.button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                {es ? "Bloqueo temporal" : "Lockout duration"}
-              </p>
-              <div className="grid grid-cols-5 gap-1.5">
-                {[
-                  { s: 30, label: "30s" },
-                  { s: 60, label: "1m" },
-                  { s: 300, label: "5m" },
-                  { s: 900, label: "15m" },
-                  { s: 3600, label: "1h" },
-                ].map(({ s, label }) => (
-                  <motion.button key={s}
-                    whileHover={{ scale: 1.05, y: -2 }} whileTap={{ scale: 0.95 }}
-                    onClick={() => saveAdvCfg({ lockout_seconds: s })}
-                    className={`py-2 rounded-xl text-[11px] font-black transition-all ${
-                      advCfg.lockout_seconds === s ? "bg-red-500 text-white shadow-lg" : "bg-white/70 text-slate-500 hover:bg-white"
-                    }`}
-                    data-testid={`lockout-${s}s`}>
-                    {label}
-                  </motion.button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* ══════════ NUEVA FUNCIÓN 3: Bloqueo por sección ══════════ */}
-        <div className="border-t border-white/40 pt-5">
-          <div className="flex items-start gap-3 mb-3">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-violet-100 to-purple-100 flex items-center justify-center flex-shrink-0">
-              <LockKeyhole size={16} className="text-purple-600" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-black text-slate-700">
-                {es ? "Contraseña por sección" : "Password per section"}
-              </p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                {es
-                  ? "Pide la contraseña cada vez que abras estas secciones sensibles"
-                  : "Ask password every time these sensitive sections are opened"}
-              </p>
-            </div>
-          </div>
-
-          {!security.passwordEnabled && (
-            <div className="flex items-center gap-2 text-[10px] text-amber-600 bg-amber-50 border border-amber-200 rounded-xl p-2 mb-3">
-              <AlertTriangle size={12} className="flex-shrink-0" />
-              <span>{es ? "Activa primero una contraseña de la app" : "Enable app password first"}</span>
-            </div>
-          )}
-
-          <div className="pl-12 grid grid-cols-2 gap-2">
-            {PROTECTABLE_SECTIONS.map(sec => {
-              const active = advCfg.protected_sections.includes(sec.key);
-              return (
-                <motion.button
-                  key={sec.key}
-                  whileHover={{ scale: security.passwordEnabled ? 1.03 : 1, y: security.passwordEnabled ? -2 : 0 }}
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => security.passwordEnabled && toggleSection(sec.key)}
-                  disabled={!security.passwordEnabled || advSaving}
-                  data-testid={`protect-section-${sec.key.replace(/[^a-z]/g, '')}`}
-                  className={`flex items-center gap-2 py-2 px-3 rounded-xl text-[11px] font-bold transition-all ${
-                    active
-                      ? "bg-gradient-to-r from-purple-500 to-violet-600 text-white shadow-lg"
-                      : "bg-white/70 text-slate-600 hover:bg-white"
-                  } ${!security.passwordEnabled ? "opacity-40 cursor-not-allowed" : ""}`}
-                >
-                  {active ? <Lock size={11} /> : <LockKeyhole size={11} />}
-                  <span className="truncate">{sec.label}</span>
-                </motion.button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* ══════════ NUEVA FUNCIÓN 4: Blindaje de un-clic ══════════ */}
-        <div className="border-t border-white/40 pt-5">
-          <div className="flex items-start gap-3 mb-3">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-sky-100 to-indigo-100 flex items-center justify-center flex-shrink-0">
-              <Shield size={16} className="text-indigo-600" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-black text-slate-700">
-                {es ? "Blindaje avanzado — 1 clic" : "Advanced shielding — 1 click"}
-              </p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                {es
-                  ? "Endurece la app frente a curiosos: DevTools, capturas, arrastre y desenfoque"
-                  : "Harden the app against snoopers"}
-              </p>
-            </div>
-          </div>
-
-          <div className="pl-12 grid grid-cols-2 gap-2">
-            {[
-              { key: "block_devtools",   icon: Bug,          label: es ? "Bloquear DevTools (F12)" : "Block DevTools (F12)",     help: es ? "Impide abrir consola/inspeccionar con F12, Ctrl+Shift+I y clic derecho → Inspeccionar" : "" },
-              { key: "blur_on_unfocus",  icon: EyeClosed,    label: es ? "Difuminar al perder foco" : "Blur on unfocus",         help: es ? "Al cambiar de ventana la app se difumina — evita que alguien mire tu pantalla" : "" },
-              { key: "block_printscreen",icon: Camera,       label: es ? "Bloquear captura (PrtSc)" : "Block screenshots",       help: es ? "Intercepta Print Screen y Ctrl+P y muestra un aviso (no infalible, pero disuade)" : "" },
-              { key: "block_drag_drop",  icon: MoveDiagonal, label: es ? "Bloquear arrastre archivos" : "Block file drag/drop",  help: es ? "Evita arrastrar imágenes fuera de la app y soltar archivos externos" : "" },
-            ].map(({ key, icon: Icon, label, help }) => {
-              const active = advCfg[key];
-              return (
-                <motion.button
-                  key={key}
-                  whileHover={{ scale: 1.03, y: -2 }}
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => saveAdvCfg({ [key]: !active })}
-                  disabled={advSaving}
-                  data-testid={`shield-toggle-${key}`}
-                  title={help}
-                  className={`flex items-center gap-2 py-2.5 px-3 rounded-xl text-[11px] font-bold transition-all text-left ${
-                    active
-                      ? "bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-lg"
-                      : "bg-white/70 text-slate-600 hover:bg-white"
-                  }`}
-                >
-                  <Icon size={13} className="flex-shrink-0" />
-                  <span className="truncate flex-1">{label}</span>
-                  {active && <Check size={11} className="flex-shrink-0" />}
-                </motion.button>
-              );
-            })}
-          </div>
-        </div>
+        )}
       </div>
     </Section>
   );

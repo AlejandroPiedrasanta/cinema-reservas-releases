@@ -12,6 +12,7 @@ import EventNotificationPopup from "@/components/EventNotificationPopup";
 import NextEventReminderPopup from "@/components/NextEventReminderPopup";
 import AnimatedEventTypeCard from "@/components/AnimatedEventTypeCard";
 import PageHeader from "@/components/PageHeader";
+import DemoToggle from "@/components/DemoToggle";
 import EventHoverCard from "@/components/EventHoverCard";
 
 const FALLBACK_COLOR = "bg-slate-100/80 text-slate-700 border-slate-200/60";
@@ -284,6 +285,7 @@ export default function Dashboard() {
         title={tr.nav.dashboard}
         subtitle={dateStr}
         gradient="linear-gradient(135deg,#6366f1,#8b5cf6,#ec4899)"
+        right={<DemoToggle onChanged={() => load({ silent: true })} />}
       />
 
       {/* Notificación URGENTE: evento hoy, mañana o dentro de 3 días */}

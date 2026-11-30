@@ -27,9 +27,9 @@ export function useAdvancedSecurity() {
       const s = await getSecurityStatus();
       setCfg({
         password_enabled: s.password_enabled,
-        auto_lock_enabled: s.auto_lock_enabled,
+        auto_lock_enabled: false,          // «Auto-bloqueo» y «Contraseña por sección» se quitaron: siempre apagados
         auto_lock_minutes: s.auto_lock_minutes || 5,
-        protected_sections: s.protected_sections || [],
+        protected_sections: [],
         hint: s.hint || "",
       });
     } catch {}

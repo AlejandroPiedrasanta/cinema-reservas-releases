@@ -1,3 +1,4 @@
+import SocioAvatarUpload from "@/components/SocioAvatarUpload";
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -92,7 +93,7 @@ function EventCard({ ev, socioId, formatCurrency, onTogglePayment, onRemove }) {
   );
 }
 
-export default function SocioProfileModal({ socio, events, formatCurrency, onTogglePayment, onRemove, onClose }) {
+export default function SocioProfileModal({ socio, events, formatCurrency, onTogglePayment, onRemove, onClose, onPhotoChanged }) {
   const [hidePaid, setHidePaid] = useState(false);
   const RoleIcon = ROLE_ICONS[socio.role] || Users;
   const today = new Date().toISOString().slice(0, 10);
@@ -138,13 +139,8 @@ export default function SocioProfileModal({ socio, events, formatCurrency, onTog
               <X size={16} />
             </button>
             <div className="flex items-center gap-4">
-              <div className="relative">
-                {socio.photo && socio.photo_content_type
-                  ? <img src={`data:${socio.photo_content_type};base64,${socio.photo}`} alt={socio.name} decoding="async" className="w-16 h-16 rounded-2xl object-cover ring-4 ring-white/30 shadow-lg" />
-                  : <div className="w-16 h-16 rounded-2xl bg-white/25 flex items-center justify-center ring-4 ring-white/30 shadow-lg"><span className="text-2xl font-black text-white">{socio.name?.charAt(0).toUpperCase()}</span></div>
-                }
-                <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-white flex items-center justify-center shadow"><RoleIcon size={12} className="text-indigo-600" /></div>
-              </div>
+              <SocioAvatarUpload socio={socio} size={64} onChanged={onPhotoChanged}
+                badge={<div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-white flex items-center justify-center shadow pointer-events-none"><RoleIcon size={12} className="text-indigo-600" /></div>} />
               <div className="min-w-0">
                 <h2 className="text-xl font-black text-white truncate" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>{socio.name}</h2>
                 <span className="inline-block text-[10px] px-2 py-0.5 rounded-full bg-white/25 text-white font-bold mt-1">{socio.role}</span>

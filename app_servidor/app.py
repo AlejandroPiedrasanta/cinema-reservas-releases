@@ -511,7 +511,7 @@ async def lifespan(app_instance: FastAPI):
             seeded_default_snapshot = default_snapshot
             logger.warning("Seeded default 'Minimalista' theme (fallback)")
 
-        cur_settings = await db.app_settings.find_one({}, {"default_theme_id": 1}) or {}
+        cur_settings = await db.app_settings.find_one({}, {"default_theme_id": 1, "appearance_user_at": 1}) or {}
         existing_default = cur_settings.get("default_theme_id")
         if isinstance(existing_default, ObjectId):
             await db.app_settings.update_one(
@@ -529,14 +529,14 @@ async def lifespan(app_instance: FastAPI):
                     seeded_default_snapshot = minimal.get("snapshot", {})
             if seeded_default_id:
                 doc_st = await db.saved_themes.find_one({"_id": seeded_default_id}) or {}
+                marca = {"default_theme_id": str(seeded_default_id),
+                         "default_theme_name": doc_st.get("name", "Minimalista")}
+                if not cur_settings.get("appearance_user_at"):   # no pisar la apariencia elegida
+                    marca["appearance_snapshot"] = seeded_default_snapshot or doc_st.get("snapshot", {})
+                    marca["appearance_updated_at"] = datetime.now(timezone.utc).isoformat()
                 await db.app_settings.update_one(
                     {},
-                    {"$set": {
-                        "default_theme_id": str(seeded_default_id),
-                        "default_theme_name": doc_st.get("name", "Minimalista"),
-                        "appearance_snapshot": seeded_default_snapshot or doc_st.get("snapshot", {}),
-                        "appearance_updated_at": datetime.now(timezone.utc).isoformat(),
-                    }},
+                    {"$set": marca},
                     upsert=True,
                 )
                 logger.warning(f"Marcado tema por defecto: {doc_st.get('name', 'Minimalista')}")
@@ -2772,11 +2772,13 @@ async def save_appearance_snapshot(payload: dict = Body(...)):
     updated_at = datetime.now(timezone.utc).isoformat()
     await db.app_settings.update_one(
         {},
-        {"$set": {"appearance_snapshot": snapshot, "appearance_updated_at": updated_at}},
+        # appearance_user_at: la eligió el usuario → nada automático la vuelve a cambiar
+        {"$set": {"appearance_snapshot": snapshot, "appearance_updated_at": updated_at,
+                  "appearance_user_at": updated_at}},
         upsert=True,
     )
     if _using_embedded:
-        asyncio.create_task(_save_embedded_data())
+        await _save_embedded_data()          # al momento: la app puede cerrarse enseguida
     return {"updated_at": updated_at}
 
 
@@ -2907,14 +2909,15 @@ async def _pull_themes_from_github(cfg: dict) -> dict:
                 clave = hashlib.sha1(json.dumps([doc_local.get("name", ""), doc_local.get("snapshot", {})],
                                                 sort_keys=True, default=str).encode("utf-8")).hexdigest()
                 actual = await db.app_settings.find_one(
-                    {}, {"appearance_snapshot": 1, "themes_sync.default_aplicado": 1}) or {}
+                    {}, {"appearance_snapshot": 1, "appearance_user_at": 1, "themes_sync.default_aplicado": 1}) or {}
                 ya = (actual.get("themes_sync") or {}).get("default_aplicado")
                 if ya != clave:
                     cambios = {"default_theme_id": str(doc_local["_id"]),
                                "default_theme_name": doc_local.get("name", ""),
                                "themes_sync.default_aplicado": clave}
                     # primera vez con esta version: si ya hay apariencia, se respeta
-                    if ya is not None or not actual.get("appearance_snapshot"):
+                    # nunca encima de la apariencia que eligió el usuario
+                    if not actual.get("appearance_user_at") and (ya is not None or not actual.get("appearance_snapshot")):
                         cambios["appearance_snapshot"] = doc_local.get("snapshot", {})
                         cambios["appearance_updated_at"] = datetime.now(timezone.utc).isoformat()
                     await db.app_settings.update_one({}, {"$set": cambios}, upsert=True)
@@ -6914,6 +6917,86 @@ async def _global_exception_handler_desktop(request, exc):
     })
 
 
+# ─── MODO DEMO: 40 reservas y 8 socios de ejemplo (marcados is_demo) ─────────────────
+# Sirven para mostrar la app. Al apagar el demo se borran SOLO estos; los datos reales no se tocan.
+_DEMO_CLIENTS = ["Familia Rodríguez", "Ana y Luis", "Sofía Martínez", "Grupo Andino", "Carlos Méndez",
+                 "Valeria y Diego", "Colegio San José", "Laura Pérez", "Banco Central", "Mariana López",
+                 "Familia Castillo", "Pedro y Camila", "TechGT", "Isabella Ramírez", "Hotel Real",
+                 "Daniela Fuentes", "Familia Morales", "Andrea y Pablo", "Fundación Luz", "Gabriel Herrera"]
+_DEMO_VENUES = ["Hotel Westin Camino Real", "Jardín La Ceiba", "Hacienda San Pedro", "Antigua Guatemala",
+                "Salón Los Arcos", "Casa Santo Domingo", "Club Mayan Golf", "Terraza Zona 10",
+                "Iglesia La Merced", "Finca El Zapote"]
+_DEMO_SOCIOS = [("Lucía Barrios", "Fotógrafo"), ("Óscar Chávez", "Videógrafo"), ("María José López", "Fotógrafo"),
+                ("Diego Hernández", "Videógrafo"), ("Gabriela Ruiz", "Asistente"), ("Andrés Pineda", "Fotógrafo"),
+                ("Fernanda Soto", "Asistente"), ("Kevin Ramírez", "Videógrafo")]
+_DEMO_TYPES = [("Boda", 8, 9000, 22000, 120), ("Quinceañera", 5, 5000, 12000, 90), ("Fiesta Social", 4, 2500, 7000, 60),
+               ("Evento Corporativo", 3, 6000, 15000, 150), ("Conferencia", 2, 3000, 8000, 100), ("Otro", 1, 1500, 4000, 40)]
+
+
+@api_router.get("/demo/status")
+async def demo_status():
+    n = await db.reservations.count_documents({"is_demo": True})
+    k = await db.socios.count_documents({"is_demo": True})
+    return {"active": bool(n or k), "reservations": n, "socios": k}
+
+
+@api_router.post("/demo/enable")
+async def demo_enable():
+    st = await demo_status()
+    if st["active"]:
+        return st
+    import random
+    rnd = random.Random()
+    now = datetime.now(timezone.utc)
+    today = datetime.now().date()
+    socios = []
+    for name, role in _DEMO_SOCIOS:
+        doc = {"name": name, "role": role, "phone": f"+502 5{rnd.randint(100, 999)} {rnd.randint(1000, 9999)}",
+               "email": None, "notes": "[DEMO] socio de ejemplo", "rate_per_event": float(rnd.choice([600, 800, 1000, 1200, 1500])),
+               "photo": None, "photo_content_type": None, "created_at": now.isoformat(), "is_demo": True}
+        res = await db.socios.insert_one(doc)
+        socios.append({"id": str(res.inserted_id), "name": name, "role": role, "rate": doc["rate_per_event"]})
+    types = [t for t in _DEMO_TYPES for _ in range(t[1])]
+    docs = []
+    for i in range(40):
+        name, _, lo, hi, guests = rnd.choice(types)
+        day = today + timedelta(days=rnd.randint(-75, 120))
+        total = float(rnd.randrange(lo, hi, 500))
+        past = day < today
+        paid = past or rnd.random() < 0.35
+        advance = total if paid else float(round(total * rnd.choice([0.25, 0.3, 0.5]) / 100) * 100)
+        team = rnd.sample(socios, rnd.randint(1, 3))
+        partners = [{"socio_id": x["id"], "name": x["name"], "role": x["role"], "payment": x["rate"],
+                     "payment_status": "Pagado" if past and rnd.random() < 0.8 else "Pendiente"} for x in team]
+        docs.append({
+            "client_name": rnd.choice(_DEMO_CLIENTS), "client_phone": f"+502 4{rnd.randint(100, 999)} {rnd.randint(1000, 9999)}",
+            "client_email": None, "event_type": name, "event_date": day.isoformat(),
+            "event_time": rnd.choice(["10:00", "12:00", "15:00", "16:30", "18:00", "19:00", "20:00"]),
+            "venue": rnd.choice(_DEMO_VENUES), "guests_count": rnd.randint(guests // 2, guests * 2),
+            "total_amount": total, "advance_paid": advance, "status": "Pagado" if paid else "Reservado",
+            "notes": "[DEMO] reserva de ejemplo", "package_type": None, "assigned_partners": partners,
+            "locations": None, "receipt_images": [], "created_at": (now - timedelta(days=rnd.randint(1, 90))).isoformat(),
+            "is_demo": True,
+        })
+    await db.reservations.insert_many(docs)
+    if _using_embedded:
+        await _save_embedded_data()
+    return await demo_status()
+
+
+@api_router.post("/demo/disable")
+async def demo_disable():
+    ids = [str(d["_id"]) for d in await db.socios.find({"is_demo": True}, {"_id": 1}).to_list(None)]
+    r = await db.reservations.delete_many({"is_demo": True})
+    k = await db.socios.delete_many({"is_demo": True})
+    if ids:   # si asignaste un socio de ejemplo a una reserva real, se le quita
+        await db.reservations.update_many({"assigned_partners.socio_id": {"$in": ids}},
+                                          {"$pull": {"assigned_partners": {"socio_id": {"$in": ids}}}})
+    if _using_embedded:
+        await _save_embedded_data()
+    return {"active": False, "removed_reservations": r.deleted_count, "removed_socios": k.deleted_count}
+
+
 # ─── GUARDAR EN ESTA PC Y EN LA NUBE A LA VEZ (sincronización en dos sentidos) ────────
 # La PC sigue trabajando con su base local (rápida y sin internet) y cada 30 s, y unos
 # segundos después de cada cambio, intercambia cambios con MongoDB Atlas. Lo que se hace en
@@ -7006,8 +7089,9 @@ async def _sync_once() -> dict:
         state = _sync_load_state()
         changed_local = False
         for coll in _SYNC_COLLS:
-            L = {_sync_key(coll, d): d for d in await db[coll].find({}).to_list(None)}
-            R = {_sync_key(coll, d): d for d in await rdb[coll].find({}).to_list(None)}
+            nodemo = {"is_demo": {"$ne": True}}      # los datos de ejemplo no se suben a la nube
+            L = {_sync_key(coll, d): d for d in await db[coll].find(nodemo).to_list(None)}
+            R = {_sync_key(coll, d): d for d in await rdb[coll].find(nodemo).to_list(None)}
             B = state.get(coll, {})
             newB = {}
             for k in set(L) | set(R) | set(B):

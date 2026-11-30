@@ -9,7 +9,7 @@ import { getRemoteStatus, setRemoteEnabled, setRemoteNotify, sendRemoteLink, res
 
 const inputCls = "w-full bg-white/70 border border-white/80 rounded-xl px-3 py-2.5 text-sm text-slate-800 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-all";
 
-export default function RemoteAccessSection() {
+export default function RemoteAccessSection({ bare = false }) {
   const { toast } = useToast();
   const [st, setSt] = useState(null);
   const [askPass, setAskPass] = useState(false);
@@ -80,20 +80,7 @@ export default function RemoteAccessSection() {
   const on = !!st?.enabled;
   const ready = on && st?.status === "on" && st?.url;
 
-  return (
-    <Section
-      icon={Smartphone}
-      isNew
-      id="acceso-celular"
-      title="Acceso desde el celular"
-      desc="Abre la app desde tu teléfono, en cualquier lugar, gratis"
-      keywords="celular telefono movil internet remoto fuera oficina qr tunel cloudflare acceso enlace direccion"
-      badge={ready && (
-        <span className="flex items-center gap-1.5 text-[10px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700">
-          <Wifi size={10} /> ACTIVO
-        </span>
-      )}
-    >
+  const content = (
       <div className="space-y-4" data-testid="remote-access-section">
         {!st ? (
           <div className="flex items-center gap-2 text-xs text-slate-400"><Loader2 size={14} className="animate-spin" /> Cargando…</div>
@@ -129,7 +116,7 @@ export default function RemoteAccessSection() {
               <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[12px] text-amber-800">
                 <Lock size={14} className="shrink-0 mt-0.5" />
                 <span>
-                  Para activarlo, primero ponle una contraseña a la app en la sección <b>Seguridad</b> (de al menos {st.min_password} caracteres).
+                  Para activarlo, primero pon arriba una contraseña de al menos {st.min_password} caracteres.
                   Así nadie más puede entrar a tus datos.
                 </span>
               </div>
@@ -260,6 +247,23 @@ export default function RemoteAccessSection() {
           </>
         )}
       </div>
+  );
+  if (bare) return content;
+  return (
+    <Section
+      icon={Smartphone}
+      isNew
+      id="acceso-celular"
+      title="Acceso desde el celular"
+      desc="Abre la app desde tu teléfono, en cualquier lugar, gratis"
+      keywords="celular telefono movil internet remoto fuera oficina qr tunel cloudflare acceso enlace direccion"
+      badge={ready && (
+        <span className="flex items-center gap-1.5 text-[10px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700">
+          <Wifi size={10} /> ACTIVO
+        </span>
+      )}
+    >
+      {content}
     </Section>
   );
 }

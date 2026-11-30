@@ -7,16 +7,17 @@ import {
   Wifi, WifiOff, MessageCircle, Mail, Loader2, Monitor,
   Package, AlertCircle, Zap, Clock, ChevronDown, ChevronRight, Clipboard,
   Github, GitBranch, GitCommit, AlertTriangle, ArrowDownCircle, ExternalLink, CheckCircle2, Cog,
-} from "lucide-react";
+ Check } from "lucide-react";
 import { useSettings, CURRENCIES } from "@/context/SettingsContext";
 import { useToast } from "@/hooks/use-toast";
 import { getAppSettings, updateAppSettings, getDbStats, testDbConnection, switchDatabase, resetDatabase, sendTestReminder, testEmailConnection, getBackupHistory, createServerBackup, deleteBackupFile, downloadBackupUrl, restoreBackup, getGithubConfig, saveGithubConfig, checkGithubUpdates, applyGithubUpdate, getDesktopNotifStatus, testDesktopNotif, notifyNextDesktop, openNotifSettings } from "@/lib/api";
 import { apiMsg } from "@/lib/apiMsg";
 import { celebrateUpdate } from "@/lib/celebrations";
-import { Section, SectionSearchBar } from "@/components/appearance/SectionShell";
+import { Section } from "@/components/appearance/SectionShell";
 import { SectionSearchContext } from "@/lib/sectionSearch";
 import { SecuritySection } from "@/components/SecuritySection";
 import RemoteAccessSection from "@/components/RemoteAccessSection";
+import SettingsBanner from "@/components/SettingsBanner";
 import LicenseSection from "@/components/LicenseSection";
 import IncidentsPanel from "@/components/IncidentsPanel";
 
@@ -551,6 +552,18 @@ export default function Settings() {
     }
   };
 
+  // ── Zona horaria automática (la sección «Hora y Zona Horaria» se quitó): se toma la del
+  // equipo y, si cambió, se guarda sola con el guardado automático de abajo ──
+  const [tzChecked, setTzChecked] = useState(false);
+  useEffect(() => {
+    if (tzChecked || !notifReady.current) return;
+    setTzChecked(true);
+    try {
+      const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (detected && detected !== notif.timezone) setNotif(p => ({ ...p, timezone: detected }));
+    } catch { /* sin Intl: se queda la guardada */ }
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── Guardado automático de Recordatorios (sin tener que pulsar «Guardar») ──
   const [autoSaved, setAutoSaved] = useState("");
   const autoKey = JSON.stringify([
@@ -719,24 +732,9 @@ export default function Settings() {
   return (
     <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto">
      <div className="w-full">
-      <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="mb-8">
-        <div className="flex items-center gap-3">
-          <div
-            className="w-12 h-12 rounded-2xl btn-primary flex items-center justify-center shadow-lg flex-shrink-0"
-          >
-            <Cog size={22} className="text-white" strokeWidth={2} />
-          </div>
-          <h1 className="text-[clamp(1.85rem,9vw,3rem)] font-black gradient-text tracking-tight break-words min-w-0" style={{ fontFamily: 'Cabinet Grotesk, sans-serif' }}>{s.title}</h1>
-        </div>
-        <p className="text-sm text-slate-500 font-medium mt-1.5">{s.subtitle}</p>
-      </motion.div>
+      {/* ── Banner con engranajes ── */}
+      <SettingsBanner title={s.title} subtitle={s.subtitle} />
 
-      <SectionSearchBar
-        value={searchQuery}
-        onChange={setSearchQuery}
-        placeholder={language === "es" ? "Buscar función… (ej: idioma, recordatorio, escritorio)" : "Search feature… (e.g. language, reminder, desktop)"}
-        testId="settings-search-input"
-      />
 
       <SectionSearchContext.Provider value={searchQuery}>
       <motion.div variants={container} initial="hidden" animate="show" className="space-y-5">
@@ -861,93 +859,14 @@ export default function Settings() {
         </Section>
 
         {/* ── ZONA HORARIA ───────────────────────── */}
-        <Section icon={Clock} title={language === "es" ? "Hora y Zona Horaria" : "Time & Timezone"} desc={language === "es" ? "Sincroniza con tu hora local para recordatorios precisos" : "Sync with your local time for accurate reminders"}>
-          <div className="space-y-4">
-            <div>
-              <label className="text-xs font-bold text-slate-600 mb-2 block">{language === "es" ? "Zona horaria" : "Timezone"}</label>
-              <div className="flex gap-2">
-                <select
-                  value={notif.timezone || "America/Guatemala"}
-                  onChange={e => { setNotif(p => ({ ...p, timezone: e.target.value })); setTimezoneMsg(null); }}
-                  data-testid="timezone-select"
-                  className="flex-1 min-w-0 bg-white/70 border border-white/80 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-300">
-                  <optgroup label="América">
-                    <option value="America/Guatemala">Guatemala (UTC-6)</option>
-                    <option value="America/Mexico_City">México CDMX (UTC-6)</option>
-                    <option value="America/Bogota">Colombia (UTC-5)</option>
-                    <option value="America/Lima">Perú (UTC-5)</option>
-                    <option value="America/Caracas">Venezuela (UTC-4)</option>
-                    <option value="America/Montevideo">Uruguay (UTC-3)</option>
-                    <option value="America/Argentina/Buenos_Aires">Argentina (UTC-3)</option>
-                    <option value="America/Santiago">Chile (UTC-3)</option>
-                    <option value="America/New_York">Nueva York (UTC-5)</option>
-                    <option value="America/Los_Angeles">Los Ángeles (UTC-8)</option>
-                    <option value="America/Chicago">Chicago (UTC-6)</option>
-                    <option value="America/Denver">Denver (UTC-7)</option>
-                  </optgroup>
-                  <optgroup label="Europa">
-                    <option value="Europe/Madrid">España (UTC+1)</option>
-                    <option value="Europe/London">Londres (UTC+0)</option>
-                    <option value="Europe/Paris">Francia (UTC+1)</option>
-                  </optgroup>
-                  <optgroup label="Otras">
-                    <option value="UTC">UTC</option>
-                  </optgroup>
-                </select>
-                <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
-                  onClick={handleSyncTimezone}
-                  data-testid="sync-timezone-btn"
-                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl btn-primary text-white text-xs font-bold whitespace-nowrap shrink-0">
-                  <Zap size={13} />
-                  {language === "es" ? "Detectar auto" : "Auto-detect"}
-                </motion.button>
-              </div>
-              {timezoneMsg && (
-                <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                  className={`text-[11px] mt-1.5 font-semibold ${timezoneMsg.ok ? "text-emerald-600" : "text-red-500"}`}>
-                  {timezoneMsg.ok ? `✓ Detectado: ${timezoneMsg.tz}` : "No se pudo detectar"}
-                </motion.p>
-              )}
-            </div>
-
-            <div className="flex items-center gap-3 bg-white/50 rounded-2xl px-4 py-3">
-              <div className="w-8 h-8 rounded-xl bg-indigo-100 flex items-center justify-center shrink-0">
-                <Clock size={14} className="text-indigo-600" />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-slate-700">
-                  {language === "es" ? "Hora local ahora: " : "Local time now: "}
-                  <span className="font-black text-indigo-600">
-                    {new Date().toLocaleTimeString(language === "es" ? "es-GT" : "en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: notif.timezone || "America/Guatemala" })}
-                  </span>
-                </p>
-                <p className="text-[10px] text-slate-400 mt-0.5">
-                  {language === "es" ? "Los recordatorios automáticos usarán esta hora" : "Automatic reminders use this time"}
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-bold text-slate-600 mb-1.5 flex items-center gap-1.5 block">
-                <Clock size={11} /> {language === "es" ? "Hora de aviso diario" : "Daily reminder time"}
-              </label>
-              <input type="time" value={notif.reminder_time || "09:00"}
-                onChange={e => setNotif(p => ({ ...p, reminder_time: e.target.value }))}
-                data-testid="notif-time-input"
-                className="w-full bg-white/70 border border-white/80 rounded-xl px-3 py-2 text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
-              <p className="text-[10px] text-slate-400 mt-1">{language === "es" ? "El sistema enviará recordatorios diariamente a esta hora" : "System will send daily reminders at this time"}</p>
-            </div>
-          </div>
-        </Section>
-
         {/* Notifications */}
         {/* ── SEGURIDAD ── */}
         {/* ── LICENCIA ── */}
         <LicenseSection />
 
-        <SecuritySection />
-
-        <RemoteAccessSection />
+        <SecuritySection>
+          <RemoteAccessSection bare />
+        </SecuritySection>
 
         <Section icon={Bell} title={s.notifTitle} desc={s.notifDesc}
           badge={
@@ -957,90 +876,101 @@ export default function Settings() {
           }>
           <div className="space-y-5">
 
-            {/* ── Toggle ── */}
-            <div className="flex items-center justify-between gap-3 bg-white/50 rounded-2xl px-4 py-3">
-              <div className="min-w-0">
-                <span className="text-sm font-semibold text-slate-700">{s.notifEnabled}</span>
-                <p className="text-[10px] text-slate-500 mt-0.5" data-testid="notif-channels-summary">
-                  {notif.reminders_enabled
-                    ? <>Te avisamos por: <b>{[
-                        notif.desktop_notifications !== false && desk?.supported ? (desk?.platform === "mac" ? "este Mac" : "este equipo") : null,
-                        ...(desk?.channels || []).map(c => ({ telegram: "Telegram", ntfy: "tu celular", email: "correo" }[c])),
-                      ].filter(Boolean).join(" · ") || "ningún canal (activa uno abajo)"}</b></>
-                    : "Apagado: no se enviará ningún aviso."}
-                  {autoSaved === "saving" && <span className="ml-2 text-slate-400">· guardando…</span>}
-                  {autoSaved === "ok" && <span className="ml-2 text-emerald-600 font-bold">· guardado ✓</span>}
-                  {autoSaved === "err" && <span className="ml-2 text-red-600 font-bold">· no se pudo guardar</span>}
-                </p>
-              </div>
-              <button onClick={() => setNotif(p => ({ ...p, reminders_enabled: !p.reminders_enabled }))}
-                data-testid="notif-toggle"
-                className={`w-11 h-6 rounded-full transition-all relative ${notif.reminders_enabled ? "btn-primary" : "bg-slate-200"}`}>
-                <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-all ${notif.reminders_enabled ? "left-[22px]" : "left-0.5"}`} />
-              </button>
-            </div>
+            {/* ── Encendido: tarjeta principal ── */}
+            {(() => {
+              const on = !!notif.reminders_enabled;
+              const via = [
+                notif.desktop_notifications !== false && desk?.supported ? (desk?.platform === "mac" ? "este Mac" : "este equipo") : null,
+                ...(desk?.channels || []).map(c => ({ telegram: "Telegram", ntfy: "tu celular", email: "correo" }[c])),
+              ].filter(Boolean).join(" · ");
+              return (
+                <div className={`relative overflow-hidden rounded-[24px] p-5 transition-colors ${on ? "text-white" : "bg-white/70 border border-white"}`}
+                  style={on ? { background: "linear-gradient(135deg, var(--t-from), var(--t-to))", boxShadow: "0 18px 40px -16px var(--t-shadow)" } : undefined}>
+                  {on && <div className="absolute -right-10 -top-12 w-44 h-44 rounded-full bg-white/10" />}
+                  <div className="relative flex items-center gap-4">
+                    <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 ${on ? "bg-white/20" : "bg-slate-100 text-slate-400"}`}>
+                      <Bell size={26} className={on ? "rem-ring" : ""} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className={`text-base font-black ${on ? "" : "text-slate-800"}`}>{on ? "Recordatorios encendidos" : "Recordatorios apagados"}</p>
+                      <p className={`text-xs mt-0.5 ${on ? "text-white/85" : "text-slate-500"}`} data-testid="notif-channels-summary">
+                        {on ? <>Te avisamos por: <b>{via || "ningún canal (activa uno abajo)"}</b></> : "Enciéndelos y te avisamos antes de cada evento."}
+                        {autoSaved === "saving" && <span className="ml-2 opacity-70">· guardando…</span>}
+                        {autoSaved === "ok" && <span className={`ml-2 font-bold ${on ? "" : "text-emerald-600"}`}>· guardado ✓</span>}
+                        {autoSaved === "err" && <span className="ml-2 text-red-200 font-bold">· no se pudo guardar</span>}
+                      </p>
+                    </div>
+                    <button type="button" role="switch" aria-checked={on} aria-label="Recordatorios automáticos"
+                      onClick={() => setNotif(p => ({ ...p, reminders_enabled: !p.reminders_enabled }))}
+                      data-testid="notif-toggle"
+                      className={`relative w-[56px] h-[32px] rounded-full transition-colors shrink-0 ${on ? "bg-white/30" : "bg-slate-300"}`}>
+                      <span className={`absolute top-[3px] w-[26px] h-[26px] rounded-full bg-white shadow-md transition-all ${on ? "left-[27px]" : "left-[3px]"}`} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
-            {/* ── Cuándo recordar ── */}
-            <div className="space-y-3 bg-white/30 rounded-2xl p-4">
-              <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest">
-                {language === "es" ? "¿Cuándo recordar?" : "When to remind?"}
-              </p>
+            {/* ── ¿Cuándo te avisamos? Línea de tiempo hacia el evento ── */}
+            <div className={`rounded-[24px] bg-white/70 border border-white p-5 transition-opacity ${notif.reminders_enabled ? "" : "opacity-60"}`}>
+              <p className="text-sm font-black text-slate-800">{language === "es" ? "¿Cuándo te avisamos?" : "When should we remind you?"}</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">{language === "es" ? "Toca los días que quieras (puedes elegir varios)." : "Tap the days you want (multiple allowed)."}</p>
+              {(() => {
+                const pts = [{ d: 7, l: "7 días" }, { d: 3, l: "3 días" }, { d: 2, l: "2 días" }, { d: 1, l: "1 día" }, { d: 0, l: "Mismo día" }];
+                const sel = notif.reminder_periods || [3];
+                const firstIdx = pts.findIndex(p => sel.includes(p.d));
+                const frac = firstIdx < 0 ? 1 : firstIdx / pts.length;
+                return (
+                  <div className="relative mt-6 mb-1 px-2">
+                    <div className="absolute left-4 right-10 top-[15px] h-1.5 rounded-full bg-slate-200" />
+                    <div className="absolute right-10 top-[15px] h-1.5 rounded-full transition-all duration-500"
+                      style={{ left: `calc(1rem + (100% - 3.5rem) * ${frac})`, background: "linear-gradient(90deg, var(--t-from), var(--t-to))" }} />
+                    <div className="relative flex items-start justify-between">
+                      {pts.map(({ d, l }) => {
+                        const active = sel.includes(d);
+                        return (
+                          <button key={d} type="button" data-testid={`period-btn-${d}`} aria-pressed={active}
+                            onClick={() => {
+                              const next = active ? sel.filter(x => x !== d) : [...sel, d];
+                              setNotif(p => ({ ...p, reminder_periods: next.length ? next : [d] }));
+                            }}
+                            className="flex flex-col items-center gap-1.5 group w-12 sm:w-16">
+                            <span className={`w-8 h-8 rounded-full flex items-center justify-center border-[3px] transition-all ${active ? "btn-primary border-white text-white scale-110 shadow-lg" : "bg-white border-slate-200 text-slate-300 group-hover:border-slate-300"}`}>
+                              {active ? <Check size={14} strokeWidth={3} /> : <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />}
+                            </span>
+                            <span className={`text-[10px] sm:text-[11px] font-bold text-center leading-tight ${active ? "text-slate-900" : "text-slate-400"}`}>{l}</span>
+                          </button>
+                        );
+                      })}
+                      <div className="flex flex-col items-center gap-1.5 w-10">
+                        <span className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center text-base">🎉</span>
+                        <span className="text-[10px] font-black text-amber-600">Evento</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
-              {/* Múltiples períodos */}
-              <div>
-                <label className="text-xs font-bold text-slate-600 mb-2 block">
-                  {language === "es" ? "Días de anticipación (puedes elegir varios)" : "Days before event (multiple allowed)"}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    { d: 7, label: "7 días" }, { d: 3, label: "3 días" },
-                    { d: 2, label: "2 días" }, { d: 1, label: "1 día" },
-                    { d: 0, label: "Mismo día" },
-                  ].map(({ d, label }) => {
-                    const active = (notif.reminder_periods || [3]).includes(d);
+              <div className="mt-5 pt-4 border-t border-slate-100">
+                <p className="text-xs font-bold text-slate-700 flex items-center gap-1.5"><Clock size={12} /> {language === "es" ? "También unas horas antes" : "Also a few hours before"}</p>
+                <div className="flex flex-wrap gap-1.5 mt-2" data-testid="notif-hours-slider">
+                  {[0, 1, 2, 3, 6, 12].map(h => {
+                    const active = (notif.reminder_hours_before || 0) === h;
                     return (
-                      <button
-                        key={d}
-                        data-testid={`period-btn-${d}`}
-                        onClick={() => {
-                          const cur = notif.reminder_periods || [3];
-                          const next = active ? cur.filter(x => x !== d) : [...cur, d];
-                          setNotif(p => ({ ...p, reminder_periods: next.length ? next : [d] }));
-                        }}
-                        className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${active ? "btn-primary text-white shadow-sm" : "bg-white/70 text-slate-500 border border-slate-200 hover:border-indigo-300"}`}
-                      >
-                        {label}
+                      <button key={h} type="button" onClick={() => setNotif(p => ({ ...p, reminder_hours_before: h }))}
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${active ? "btn-primary text-white shadow-sm" : "bg-white text-slate-500 border border-slate-200 hover:border-slate-300"}`}>
+                        {h === 0 ? "No" : `${h} h`}
                       </button>
                     );
                   })}
                 </div>
+                <p className="text-[10px] text-slate-400 mt-1.5">
+                  {notif.reminder_hours_before > 0
+                    ? `Aviso ${notif.reminder_hours_before} h antes (solo si la reserva tiene hora).`
+                    : "Solo avisos por días."}
+                </p>
               </div>
-
-              {/* Horas antes (para eventos con horario definido) */}
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <div>
-                  <label className="text-xs font-bold text-slate-600 mb-1.5 flex items-center gap-1.5 block">
-                    <Clock size={11} />
-                    {language === "es" ? "Horas antes del evento" : "Hours before event"}
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input type="range" min={0} max={12} step={1} value={notif.reminder_hours_before || 0}
-                      onChange={e => setNotif(p => ({ ...p, reminder_hours_before: parseInt(e.target.value) }))}
-                      data-testid="notif-hours-slider"
-                      className="flex-1 accent-indigo-500" />
-                    <span className="text-sm font-black text-slate-800 w-14 text-center bg-white/60 rounded-xl py-1">
-                      {notif.reminder_hours_before > 0 ? `${notif.reminder_hours_before}h` : "Off"}
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-400 mt-1">
-                    {notif.reminder_hours_before > 0
-                      ? `Aviso ${notif.reminder_hours_before}h antes del evento (requiere hora en la reserva)`
-                      : "Desactivado — actívalo para avisar horas antes"}
-                  </p>
-                </div>
-              </div>
-
-            </div> {/* close grid-cols-2 */}
+            </div>
 
 
             {/* ═══════════════════════════════════════════════════════════════ */}

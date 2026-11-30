@@ -14,6 +14,7 @@ import { getReservations } from "@/lib/api";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Section } from "@/components/appearance/SectionShell";
+import AppearanceQuick from "@/components/appearance/AppearanceQuick";
 import { SectionSearchContext, matchesSearch } from "@/lib/sectionSearch";
 import { NavMenuSection } from "@/components/appearance/NavMenuSection";
 import { SavedThemesSection } from "@/components/appearance/SavedThemesSection";
@@ -322,6 +323,8 @@ export default function AppearancePage() {
         {/* ═══════════════════════════════════════════════════════════════
             NUEVAS SECCIONES: TEMAS · MENÚ · TUTORIAL
         ═══════════════════════════════════════════════════════════════ */}
+        <AppearanceQuick />
+
         {advanced && <SavedThemesSection />}
         {advanced && <NavMenuSection />}
         {advanced && <TutorialSection />}
@@ -329,6 +332,7 @@ export default function AppearancePage() {
         {/* ═══════════════════════════════════════════════════════════════
             1. PALETA DE COLORES
         ═══════════════════════════════════════════════════════════════ */}
+        {advanced && (
         <Section icon={Palette} title={es ? "Color de la app" : "App color"} desc={es ? "El color principal y el estilo de las tarjetas" : "Main color and card style"} defaultOpen>
           <div className="space-y-6">
 
@@ -418,11 +422,12 @@ export default function AppearancePage() {
 
           </div>
         </Section>
+        )}
 
         {/* ═══════════════════════════════════════════════════════════════
             VISTA (simple): menú, tamaño del texto, fondo, animaciones
         ═══════════════════════════════════════════════════════════════ */}
-        {!advanced && (
+        {false && (
         <Section icon={AlignJustify} title={es ? "Vista" : "View"} desc={es ? "Menú, tamaño del texto, fondo y animaciones" : "Menu, text size, background and animations"}>
           <div className="space-y-6" data-testid="appearance-simple-view">
             <OptionRow label={es ? "Menú lateral" : "Side menu"} testPrefix="simple-menu"
@@ -945,6 +950,7 @@ export default function AppearancePage() {
         {/* ═══════════════════════════════════════════════════════════════
             15. LOGO Y MARCA
         ═══════════════════════════════════════════════════════════════ */}
+        {advanced && (
         <Section icon={ImageIcon} title={es ? "Logo y Marca" : "Logo & Branding"} desc={es ? "Logo para la app y documentos PDF" : "App logo and PDF documents"}>
           <div className="space-y-4">
             <div className="flex items-center justify-between p-3 bg-white/60 rounded-2xl border border-white/60">
@@ -1025,6 +1031,7 @@ export default function AppearancePage() {
             </div>
           </div>
         </Section>
+        )}
 
 
         {/* ═══════════════════════════════════════════════════════════════

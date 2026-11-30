@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import UpdatesSimple from "@/components/UpdatesSimple";
+import UpdatesBanner from "@/components/UpdatesBanner";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Upload, Trash2, Download, Star, RefreshCw, Package,
@@ -314,17 +315,10 @@ export default function UpdatesPage() {
   if (!cfgLoaded || managed) {
     return (
       <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto">
-        <div className="mb-7 flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl btn-primary flex items-center justify-center shadow-lg flex-shrink-0">
-            <Package size={22} className="text-white" strokeWidth={2} />
-          </div>
-          <div>
-            <h1 className="text-[clamp(1.85rem,9vw,3rem)] font-black gradient-text tracking-tight break-words min-w-0" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>
-              {language === "en" ? "Updates" : "Actualizaciones"}
-            </h1>
-            <p className="text-sm text-slate-500 font-medium mt-1">{language === "en" ? "Keep Cinema Reservas up to date · your data is kept" : "Mantén Cinema Reservas al día · tus datos se conservan"}</p>
-          </div>
-        </div>
+        {/* ── Banner con el cohete ── */}
+        <UpdatesBanner
+          title={language === "en" ? "Updates" : "Actualizaciones"}
+          subtitle={language === "en" ? "Keep Cinema Reservas up to date · your data is kept" : "Mantén Cinema Reservas al día · tus datos se conservan"} />
         {cfgLoaded
           ? <UpdatesSimple localVersion={ghConfig.local_version || latest?.version || ""} />
           : <div className="h-36 rounded-[28px] glass animate-pulse" />}

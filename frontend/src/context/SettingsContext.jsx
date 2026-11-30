@@ -548,10 +548,8 @@ export function SettingsProvider({ children }) {
   const [tutorialEnabled, setTutorialEnabled] = useState(() => (localStorage.getItem("tutorial_enabled") ?? "true") !== "false");
   const changeTutorialEnabled = (v) => { setTutorialEnabled(v); localStorage.setItem("tutorial_enabled", String(v)); };
   const [showTour, setShowTour] = useState(false);
-  useEffect(() => {
-    if (tutorialEnabled && !localStorage.getItem("tour_done")) setShowTour(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // El tutorial ya NO se abre solo al iniciar o instalar la app: solo si lo pides en
+  // Apariencia › Más opciones › Tutorial.
   const startTour = () => setShowTour(true);
   const endTour = () => { localStorage.setItem("tour_done", "true"); setShowTour(false); };
 
@@ -943,12 +941,29 @@ export function SettingsProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Al cerrar la ventana con un cambio de apariencia aún sin enviar: se envía en ese momento
+  useEffect(() => {
+    const flush = () => {
+      if (!pushTimerRef.current || !syncReadyRef.current) return;
+      try {
+        const base = `${window.__API_BASE_URL__ || process.env.REACT_APP_BACKEND_URL || ""}/api/settings/appearance`;
+        fetch(base, { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ snapshot: getAppearanceSnapshot() }) });
+      } catch { /* se intentó */ }
+    };
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", flush);
+    return () => { window.removeEventListener("pagehide", flush); window.removeEventListener("beforeunload", flush); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Auto-push local appearance changes to the cloud (debounced)
   useEffect(() => {
     if (!syncReadyRef.current) return;
     if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
     setAppearanceSync(s => (s.status === "saving" ? s : { ...s, status: "saving" }));
     pushTimerRef.current = setTimeout(async () => {
+      pushTimerRef.current = null;          // ya enviado: nada pendiente al cerrar
       try {
         const r = await saveCloudAppearance(getAppearanceSnapshot());
         localStorage.setItem("appearance_synced_at", r.updated_at);
@@ -956,7 +971,7 @@ export function SettingsProvider({ children }) {
       } catch {
         setAppearanceSync(s => ({ ...s, status: "error" }));
       }
-    }, 2000);
+    }, 700);
     return () => clearTimeout(pushTimerRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme, preset, animations, radius, pdfTheme, darkMode, fontScale, bgIntensity, sidebarCompact, dateFormat, fontFamily, cardStyle, animSpeed, shadowDepth, pageWidth, btnCorner, scrollbar, customBgEnabled, bgColor1, bgColor2, customAccent, saturation, hoverEffect, glassBlur, layoutDensity, pageTransition, iconSize, sidebarStyle, bgImage, advancedStyle, customLabels, customStatuses, reservationFormDesign, socioFormDesign, swapNameEventType, formFieldsVisibility, socioFieldsVisibility, dashboardWidgets, dashboardRecentStyle, islandMargins, eventConfigs, logoUrl, pdfLogoUrl, logoSize, usePdfLogo, useCustomPdfLogo, logoHidden, navConfig]);
@@ -975,11 +990,12 @@ export function SettingsProvider({ children }) {
         loaded: true,
         passwordEnabled: !!s.password_enabled,
         hint: s.hint || "",
-        protectionEnabled: !!s.protection_enabled,
-        blockDevtools: !!s.block_devtools,
-        blurOnUnfocus: !!s.blur_on_unfocus,
-        blockPrintscreen: !!s.block_printscreen,
-        blockDragDrop: !!s.block_drag_drop,
+        protectionEnabled: false,          // «Protección de página» se quitó: siempre apagada
+        // «Blindaje avanzado» se quitó de Ajustes: siempre apagado
+        blockDevtools: false,
+        blurOnUnfocus: false,
+        blockPrintscreen: false,
+        blockDragDrop: false,
       });
       return s;
     } catch {

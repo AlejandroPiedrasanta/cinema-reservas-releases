@@ -21,10 +21,12 @@ function PageHeader({
   icon: Icon,
   title,
   subtitle,
-  gradient = "linear-gradient(135deg,#6366f1,#8b5cf6,#ec4899)",
+  gradient: pageGradient,
+  keepGradient = false,     // true: usa su propio color (p. ej. Metas por tipo); si no, el de la app
   right,
   className = "",
 }) {
+  const gradient = keepGradient && pageGradient ? pageGradient : "linear-gradient(135deg, var(--t-from), var(--t-to))";
   return (
     <motion.div
       initial={{ opacity: 0, y: -8 }}

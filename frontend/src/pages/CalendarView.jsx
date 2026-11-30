@@ -35,6 +35,25 @@ const pad2 = (n) => String(n).padStart(2, "0");
  * celdas con animaciones de resorte y `layout` en cada evento ≈ 0,5 s) y no hay bucles
  * infinitos por celda. Al cambiar de mes la cuadrícula entera hace un fundido de 150 ms.
  */
+// Número que sube de 0 al valor (para «Faltan N días»)
+function CountUp({ value }) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (typeof value !== "number") return;
+    const start = performance.now(), dur = Math.min(900, 250 + value * 40);
+    let raf;
+    const tick = (t) => {
+      const k = Math.min(1, (t - start) / dur);
+      setN(Math.round(value * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const safety = setTimeout(() => setN(value), dur + 200);   // pestaña en segundo plano
+    return () => { cancelAnimationFrame(raf); clearTimeout(safety); };
+  }, [value]);
+  return <>{typeof value === "number" ? n : value}</>;
+}
+
 const MonthGrid = memo(function MonthGrid({ year, month, eventsByDate, nextEventId, daysToNext, es, onChipEnter, onChipLeave, onNewEvent, onOpenEvent }) {
   const firstDay = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -42,6 +61,8 @@ const MonthGrid = memo(function MonthGrid({ year, month, eventsByDate, nextEvent
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const isTodayDay = (day) => day === now.getDate() && month === now.getMonth() && year === now.getFullYear();
+  // Días que faltan para el próximo evento: se marcan en el calendario con una onda suave
+  const eventStart = daysToNext != null && daysToNext > 0 ? todayStart + daysToNext * 86400000 : null;
 
   return (
     <motion.div key={`grid-${month}-${year}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}
@@ -60,10 +81,13 @@ const MonthGrid = memo(function MonthGrid({ year, month, eventsByDate, nextEvent
         const isSoonHighlight = isNextEventDay && daysToNext !== null && daysToNext <= 1;
         const liftable = day && !past;
 
+        const dayTime = day ? new Date(year, month, day).getTime() : 0;
+        const left = eventStart && day && dayTime > todayStart && dayTime < eventStart && daysToNext <= 31
+          ? Math.round((eventStart - dayTime) / 86400000) : 0;
         return (
           <div
             key={i}
-            className={`relative min-h-[60px] sm:min-h-[112px] p-1 sm:p-2 rounded-xl sm:rounded-2xl border group/cell overflow-hidden transition-[transform,background-color,border-color,box-shadow] duration-200 ${
+            className={`cal-cell-in ${left ? "cal-countdown" : ""} relative min-h-[60px] sm:min-h-[112px] p-1 sm:p-2 rounded-xl sm:rounded-2xl border group/cell overflow-hidden transition-[transform,background-color,border-color,box-shadow] duration-200 ${
               liftable ? "hover:-translate-y-[3px] hover:scale-[1.035]" : ""
             } ${
               !day ? "bg-transparent border-transparent" :
@@ -71,11 +95,11 @@ const MonthGrid = memo(function MonthGrid({ year, month, eventsByDate, nextEvent
               hasEvents ? "border-white/60" :
               "bg-white/25 border-white/40 hover:bg-white/55 hover:border-white/80 hover:shadow-md"
             } ${day ? "cursor-pointer" : ""}`}
-            style={hasEvents && !past ? {
+            style={{ animationDelay: `${Math.min(i, 41) * 12}ms`, ...(left ? { "--cw": "#8b5cf6", "--cw-delay": `${(daysToNext - left) * 0.18}s` } : {}), ...(hasEvents && !past ? {
               background: `linear-gradient(135deg, ${primaryColor.fg}14, ${primaryColor.fg}05 60%, rgba(255,255,255,0.4))`,
             } : hasEvents && past ? {
               background: `linear-gradient(135deg, ${primaryColor.fg}0a, rgba(248,250,252,0.4))`,
-            } : undefined}
+            } : undefined || {}) }}
             onClick={() => { if (day && dayEvents.length === 0) onNewEvent(); }}
             data-testid={day ? `calendar-day-${day}` : undefined}
           >
@@ -122,6 +146,12 @@ const MonthGrid = memo(function MonthGrid({ year, month, eventsByDate, nextEvent
               </div>
             )}
 
+            {left > 0 && (
+              <span className="absolute bottom-1 right-1 sm:bottom-1.5 sm:right-1.5 text-[9px] sm:text-[10px] font-black px-1 sm:px-1.5 rounded-full bg-violet-500/15 text-violet-700 pointer-events-none"
+                title={es ? `Faltan ${left} días para el próximo evento` : `${left} days to next event`}>
+                {left}
+              </span>
+            )}
             {day && (
               <div className="relative z-[1]">
                 <div className="flex items-center justify-center sm:justify-between mb-1 sm:mb-1.5">
@@ -434,7 +464,7 @@ export default function CalendarView() {
                   </div>
 
                   <div
-                    className="relative flex flex-col items-center px-5 py-3 rounded-2xl shadow-md min-w-[110px]"
+                    className="relative flex flex-col items-center px-5 py-3 rounded-2xl shadow-md min-w-[110px] cal-countdown-box"
                     style={{
                       background: isToday
                         ? "linear-gradient(135deg,#ef4444,#f97316)"
@@ -454,7 +484,7 @@ export default function CalendarView() {
                       className="relative text-3xl font-black text-white leading-none mt-0.5"
                       style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}
                     >
-                      {isToday ? (es ? "¡Hoy!" : "Today!") : daysToNext}
+                      {isToday ? (es ? "¡Hoy!" : "Today!") : <CountUp value={daysToNext} />}
                     </motion.span>
                     {!isToday && (
                       <span className="relative text-[11px] font-black text-white/95 mt-0.5">

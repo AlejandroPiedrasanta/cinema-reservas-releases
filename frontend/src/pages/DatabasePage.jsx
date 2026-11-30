@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef, memo } from "react";
 import BackupsSimple from "@/components/BackupsSimple";
 import StorageModes from "@/components/StorageModes";
+import DatabaseBanner from "@/components/DatabaseBanner";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -1254,30 +1255,8 @@ export default function DatabasePage() {
   return (
     <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto">
 
-      {/* ── Header (editorial) ── */}
-      <motion.div initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }} className="mb-10">
-        <div className="flex items-end justify-between gap-4 flex-wrap">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.3em] text-slate-400 mb-2">
-              <span className="w-6 h-px bg-slate-300" />
-              {language === "en" ? "Section · storage" : "Sección · almacenamiento"}
-            </div>
-            <h1 className="text-[40px] sm:text-[52px] leading-none font-black text-slate-900 tracking-tight" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>
-              {language === "en" ? <>Data<span className="italic font-light text-slate-500">base</span></>
-                : <>Base de <span className="italic font-light text-slate-500">datos</span></>}
-            </h1>
-            <p className="text-sm text-slate-500 font-medium mt-3 max-w-xl">
-              {language === "en"
-                ? "Your reservations, partners and settings: backups, restore and storage location."
-                : advancedMode
-                  ? "Respaldos, conexión y herramientas avanzadas — soporte, diagnóstico y zona de peligro."
-                  : "Elige dónde se guardan tus datos. Puedes activar las dos."}
-            </p>
-          </div>
-
-        </div>
-        <div className="mt-6 h-px bg-gradient-to-r from-slate-200 via-slate-200/60 to-transparent" />
-      </motion.div>
+      {/* ── Banner: PC ⇄ nube con el estado real ── */}
+      <DatabaseBanner variant="B" />
 
       <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-6">
 

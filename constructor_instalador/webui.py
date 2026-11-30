@@ -241,6 +241,53 @@ class _WinChrome:
         self._resizing = True
         threading.Thread(target=self._resize_loop, args=(str(edge),), daemon=True).start()
 
+    def win_start_move(self):
+        """Arrastrar la ventana desde la barra de arriba (sigue el raton hasta soltar).
+        Maximizada: vuelve a su tamano normal bajo el cursor. Soltada en el borde de arriba
+        de la pantalla: se maximiza. Devuelve si quedo maximizada."""
+        if self._resizing:
+            return self._max
+        self._resizing = True
+        try:
+            import ctypes
+            from ctypes import wintypes
+            u = self._u()
+            pt = wintypes.POINT()
+            u.GetCursorPos(ctypes.byref(pt))
+            sx, sy = pt.x, pt.y
+            x0, y0, w0, h0 = self._rect()
+            was_max = self._max
+            moved = False
+            last = None
+            while u.GetAsyncKeyState(0x01) & 0x8000:
+                u.GetCursorPos(ctypes.byref(pt))
+                dx, dy = pt.x - sx, pt.y - sy
+                if not moved and abs(dx) < 4 and abs(dy) < 4:
+                    time.sleep(0.01)
+                    continue
+                if not moved and was_max:
+                    # sale de maximizada: tamano normal, con el cursor en el mismo punto relativo
+                    nw, nh = (self._normal[2], self._normal[3]) if self._normal else (max(self.MIN_W, int(w0 * .7)), max(self.MIN_H, int(h0 * .75)))
+                    rel = (sx - x0) / max(1, w0)
+                    x0, y0, w0, h0 = int(sx - nw * rel), sy - 16, nw, nh
+                    self._max = False
+                moved = True
+                pos = (x0 + dx, y0 + dy)
+                if pos != last:
+                    self._set(pos[0], pos[1], w0, h0)
+                    last = pos
+                time.sleep(0.010)
+            if moved:
+                wx, wy, ww, wh = self._work_area()
+                if pt.y <= wy + 2:                                   # soltada arriba: maximizar
+                    self._normal = (x0 + (pt.x - sx), wy + 40, w0, h0)
+                    self._apply_max(True)
+        except Exception:
+            pass
+        finally:
+            self._resizing = False
+        return self._max
+
     def _resize_loop(self, edge):
         import ctypes
         from ctypes import wintypes
@@ -288,7 +335,7 @@ _CHROME_JS = r"""
   const api = pywebview.api;
   const ink = () => getComputedStyle(document.body || document.documentElement).color || "#334";
   const css = `
-  #cr-drag{position:fixed;top:0;left:0;right:150px;height:30px;z-index:2147483000;cursor:default}
+  #cr-drag{position:fixed;top:0;left:0;right:150px;height:34px;z-index:2147483000;cursor:default}
   #cr-btns{position:fixed;top:8px;right:10px;z-index:2147483001;display:flex;gap:2px;padding:3px;border-radius:12px;
     background:rgba(128,128,140,.16);backdrop-filter:blur(14px) saturate(160%);-webkit-backdrop-filter:blur(14px);
     box-shadow:inset 0 0 0 1px rgba(128,128,140,.22),0 6px 18px -8px rgba(0,0,0,.35);transition:opacity .2s}
@@ -309,7 +356,7 @@ _CHROME_JS = r"""
     max: '<svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>',
     res: '<svg viewBox="0 0 24 24"><rect x="5" y="9" width="10" height="10" rx="2"/><path d="M9 9V7a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2"/></svg>',
     x:   '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'};
-  const drag = document.createElement("div"); drag.id = "cr-drag"; drag.className = "pywebview-drag-region";
+  const drag = document.createElement("div"); drag.id = "cr-drag";
   const btns = document.createElement("div"); btns.id = "cr-btns";
   btns.innerHTML = `<button data-a="min" title="Minimizar" aria-label="Minimizar">${I.min}</button>`
     + `<button data-a="max" title="Maximizar" aria-label="Maximizar">${I.max}</button>`
@@ -332,6 +379,13 @@ _CHROME_JS = r"""
     if (a === "min") api.win_minimize(); else if (a === "max") toggle(); else if (a === "close") api.win_close();
   });
   drag.addEventListener("dblclick", toggle);
+  // mover la ventana: lo hace Python siguiendo el raton (el arrastre automatico de pywebview
+  // no funcionaba bien en la ventana sin marco)
+  drag.addEventListener("mousedown", ev => {
+    if (ev.button !== 0 || ev.detail > 1) return;
+    ev.preventDefault();
+    api.win_start_move().then(paintMax);
+  });
   const tint = () => root.style.setProperty("--cr-ink", ink());
   tint(); setInterval(tint, 1500);                     // sigue el tema (claro / oscuro) de la app
   api.win_is_maximized().then(paintMax);
