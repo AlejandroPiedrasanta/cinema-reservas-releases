@@ -273,6 +273,11 @@ def _desktop() -> Path:
 def do_uninstall(wipe: bool) -> bool:
     """Detiene el servidor y programa el borrado para cuando este proceso termine
     (el .exe esta en uso mientras corre, igual que el bootloader de PyInstaller)."""
+    if wipe:                      # desinstalar todo: liberar este equipo de la licencia (si hay internet)
+        try:
+            lic.deactivate_online()
+        except Exception:
+            pass
     stop_server()
     start = Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs/Cinema Reservas"
     paths = [_desktop() / "Cinema Reservas.lnk",

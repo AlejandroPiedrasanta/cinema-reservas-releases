@@ -353,7 +353,7 @@ views.license = {
         <div class="relative mt-2">
           <span class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-subtle">${ic("key")}</span>
           <input id="lic-key" class="input h-12 pl-11 font-mono text-[14px] tracking-wide" spellcheck="false"
-                 placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" aria-describedby="lic-msg">
+                 placeholder="CR-XXXX-XXXX-XXXX-XXXX" aria-describedby="lic-msg">
         </div>
         <button id="lic-go" type="submit" class="btn btn-primary mt-3 h-12 w-full text-[15px]">Activar licencia ${ic("arrow")}</button>
         <div id="lic-msg" role="status" aria-live="polite" class="mt-3" hidden></div>
@@ -362,7 +362,7 @@ views.license = {
         <div class="flex items-center justify-between gap-4">
           <div>
             <p class="text-sm font-medium">¿Aún no tienes licencia?</p>
-            <p class="mt-0.5 text-xs text-subtle">La clave te llega por correo al comprar en Gumroad.</p>
+            <p class="mt-0.5 text-xs text-subtle">La clave te llega por correo al comprar en cinemaproductions.shop.</p>
           </div>
           <button id="lic-buy" class="btn btn-outline h-10">${ic("cart")} Comprar licencia</button>
         </div>
@@ -374,6 +374,10 @@ views.license = {
     const key = $("#lic-key"), msg = $("#lic-msg");
     if (s.reason) setAlert(msg, "error", s.reason);
     setTimeout(() => key.focus(), 350);
+    key.addEventListener("input", () => {            // las claves van en mayusculas (CR-XXXX-…)
+      const p = key.selectionStart, v = key.value.toUpperCase();
+      if (v !== key.value) { key.value = v; key.setSelectionRange(p, p); }
+    });
     $("#lic-buy").onclick = () => call("buy");
     $("#lic-copy").onclick = async () => {
       try { await navigator.clipboard.writeText(s.machineId); } catch { await call("copy", s.machineId); }

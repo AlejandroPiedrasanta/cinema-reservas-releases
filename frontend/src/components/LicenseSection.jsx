@@ -55,7 +55,7 @@ export default function LicenseSection() {
   return (
     <Section icon={KeyRound} title={language === "en" ? "License" : "Licencia"}
       desc={language === "en" ? "Your Cinema Reservas license on this computer" : "Tu licencia de Cinema Reservas en este equipo"} badge={badge}
-      keywords="licencia clave activacion gumroad comprar equipo maestra">
+      keywords="licencia clave activacion recurrente comprar equipo maestra">
       {!lic ? (
         <div className="h-24 rounded-2xl bg-white/50 animate-pulse" />
       ) : !lic.available ? (
@@ -107,9 +107,9 @@ export default function LicenseSection() {
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-700 text-xs font-black hover:border-slate-300">
               <ExternalLink size={13} /> Comprar otra licencia
             </a>
-            <a href="https://app.gumroad.com/library" target="_blank" rel="noreferrer"
+            <a href="https://wa.me/50236573658" target="_blank" rel="noreferrer"
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-700 text-xs font-black hover:border-slate-300">
-              <ExternalLink size={13} /> Ver mis compras
+              <ExternalLink size={13} /> Soporte por WhatsApp
             </a>
           </div>
           {!lic.master && (

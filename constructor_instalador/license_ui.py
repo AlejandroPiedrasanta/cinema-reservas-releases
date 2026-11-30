@@ -156,7 +156,7 @@ class LicenseDialog(Frameless):
         buy.setStyleSheet("QPushButton{background:#0e131d;color:#f1f1f8;border:1px solid #2a3145;border-radius:10px;}"
                           "QPushButton:hover{border-color:#c33a9e;background:#141a28;}")
         buy.clicked.connect(lambda: webbrowser.open(lic.buy_url()))
-        n = self._lbl(self, "Tu clave de licencia te llega por correo al comprar en Gumroad.", 9.5,
+        n = self._lbl(self, "Tu clave CR-XXXX-XXXX-XXXX-XXXX te llega por correo al comprar en cinemaproductions.shop.", 9.5,
                       QFont.Weight.Normal, "#5f667e")
         n.setGeometry(x0, 530, wR, 22)
 

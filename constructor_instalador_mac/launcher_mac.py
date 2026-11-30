@@ -499,11 +499,9 @@ def uitest(out_dir: str) -> int:
                  w.evaluate_js("document.querySelector('#lic-msg').className.indexOf('alert-error') >= 0"),
                  w.evaluate_js("document.querySelector('#lic-msg').textContent"))
             captura("1-licencia.png")
-            # licencia de prueba firmada localmente (equivale a una activacion correcta)
-            now = int(time.time())
-            lic._save({"key": "CI-TEST-0000-0000-0000", "machine": lic.machine_id(), "email": "ci@test",
-                       "activated_at": now, "last_check": now, "revoked": False})
-            paso("licencia de prueba valida", lic.check_local().valid)
+            # las licencias las firma solo el servidor: la prueba arranca el servidor con la clave
+            # secreta de pruebas (CP_DEV_NO_LICENSE, secreto CP_CI_TOKEN del repositorio)
+            paso("clave de pruebas presente (secreto CP_CI_TOKEN)", lic.dev_bypass())
             w.evaluate_js("show('splash', S)")
             app_w = None
             for _ in range(120):

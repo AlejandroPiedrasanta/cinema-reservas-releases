@@ -48,7 +48,7 @@ def _avisar_comprobantes():
 # ROOT_DIR: dónde vive el módulo (para .env, cinema_data.json, backups, etc.)
 ROOT_DIR = Path(__file__).parent
 
-# Licencia (Gumroad): el servidor solo arranca con una licencia activada en este
+# Licencia (cinemaproductions.shop): el servidor solo arranca con una licencia activada en este
 # equipo (la activa CinemaProductions.exe). CP_DEV_NO_LICENSE=1 para desarrollo.
 if __name__ == "__main__":
     try:
@@ -6111,7 +6111,7 @@ def _license_info() -> dict:
         "active": bool(st.valid),
         "reason": st.reason or "",
         "master": master,
-        "type": "Licencia maestra" if master else ("Licencia Gumroad" if key else ""),
+        "type": "Licencia maestra" if master else ("Licencia" if key else ""),
         "email": "" if master else (d.get("email") or st.email or ""),
         "key_masked": masked,
         "activated_at": iso(d.get("activated_at")),
@@ -6132,7 +6132,7 @@ async def license_status():
 
 @api_router.post("/license/recheck")
 async def license_recheck():
-    """Verificar ahora con Gumroad (renueva los días sin internet)."""
+    """Verificar ahora con el servidor de licencias (renueva los días sin internet)."""
     def _run():
         try:
             import license_core as lc
@@ -6153,6 +6153,16 @@ async def license_recheck():
     else:
         msg = info.get("reason") or "No se pudo verificar la licencia."
     return {**info, "message": msg, "renewed": renewed}
+
+
+@api_router.post("/license/deactivate")
+async def license_deactivate():
+    """Libera este equipo en el servidor de licencias (para usar la clave en otra computadora)."""
+    def _run():
+        import license_core as lc
+        st = lc.deactivate_online()
+        return {"ok": st.valid, "message": st.reason}
+    return await asyncio.to_thread(_run)
 
 
 @api_router.post("/system/flush")

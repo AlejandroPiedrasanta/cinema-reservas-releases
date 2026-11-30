@@ -90,15 +90,9 @@ fi
 
 echo "[3/4] Prueba rapida de la interfaz web y del servidor empaquetados…"
 "dist/$APP/Contents/MacOS/CinemaReservas" --selftest || { echo "FALTA la interfaz web en el .app"; exit 1; }
-# el servidor solo arranca con licencia: en GitHub se crea una de prueba para ese Mac (y se
-# borra al terminar). En tu Mac se usa la licencia que tengas activada.
-ci_license() { "$PY" -c "import sys,time; sys.path.insert(0,'$SRV'); import license_core as l
-if '$1'=='on':
-    n=int(time.time()); l._save({'key':'CI-TEST-0000-0000-0000','machine':l.machine_id(),'email':'ci@test','activated_at':n,'last_check':n,'revoked':False})
-else:
-    l.deactivate_local(force=True)"; }
-[ -n "${GITHUB_ACTIONS:-}" ] && ci_license on
-CP_NO_BROWSER=1 "dist/$APP/Contents/MacOS/CinemaReservas" --server >/tmp/cr_smoke.log 2>&1 &
+# el servidor solo arranca con licencia (firmada por cinemaproductions.shop). En GitHub se usa
+# la clave secreta de pruebas (secreto CP_CI_TOKEN); en tu Mac, la licencia que tengas activada.
+CP_DEV_NO_LICENSE="${CP_CI_TOKEN:-}" CP_NO_BROWSER=1 "dist/$APP/Contents/MacOS/CinemaReservas" --server >/tmp/cr_smoke.log 2>&1 &
 PID=$!
 OK=0
 for i in $(seq 1 60); do
@@ -106,7 +100,6 @@ for i in $(seq 1 60); do
   sleep 1
 done
 kill $PID 2>/dev/null || true; pkill -f "CinemaReservas.*--server" 2>/dev/null || true
-[ -n "${GITHUB_ACTIONS:-}" ] && ci_license off
 if [ "$OK" != "1" ]; then echo "FALLO la prueba del servidor:"; tail -30 /tmp/cr_smoke.log; exit 1; fi
 echo "   servidor OK"
 # sin licencia NO debe arrancar (ni con el atajo de desarrollo)

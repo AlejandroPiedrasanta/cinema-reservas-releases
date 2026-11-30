@@ -622,7 +622,7 @@ class SetupWindow(Frameless):
             self.title.setText("¡Instalacion completa!")
             self.info.setText("Cinema Reservas ya esta en tu escritorio y en el menu Inicio. "
                               "Al abrirlo por primera vez te pedira activar tu licencia "
-                              "(la clave llega por correo al comprar en Gumroad).")
+                              "(la clave llega por correo al comprar en cinemaproductions.shop).")
             self.btn.setText("ABRIR CINEMA RESERVAS")
             self.btn.setEnabled(True)
             if "--auto" in sys.argv:              # actualizacion automatica: reabrir la app
