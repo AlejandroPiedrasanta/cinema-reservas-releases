@@ -62,9 +62,11 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const hasApi = () => !!(window.pywebview && window.pywebview.api);
+// pywebview crea window.pywebview.api antes de colgarle las funciones: esperar a que existan
+const hasApi = () => !!(window.pywebview && window.pywebview.api && typeof window.pywebview.api.init === "function");
+const IN_APP = new URLSearchParams(location.hash.slice(1)).has("pw");
 async function call(name, ...args) {
-  if (!hasApi()) { console.info("[demo] api." + name, args); return DEMO[name] ? DEMO[name](...args) : null; }
+  if (!hasApi() && !IN_APP) { console.info("[demo] api." + name, args); return DEMO[name] ? DEMO[name](...args) : null; }
   try { return await window.pywebview.api[name](...args); } catch (e) { console.error(e); return null; }
 }
 
@@ -517,11 +519,17 @@ const DEMO = {
 let booted = false;
 async function boot() {
   if (booted) return; booted = true;
-  const s = (await call("init")) || DEMO.init();
-  show(s.view || "setup", s);
+  let s = null;
+  // dentro de la app nunca se usan los datos de ejemplo: reintentar hasta que Python responda
+  for (let i = 0; i < (IN_APP ? 50 : 1) && !s; i++) {
+    if (i) await sleep(200);
+    if (IN_APP && !hasApi()) continue;
+    s = await call("init");
+  }
+  show((s || DEMO.init()).view || "setup", s || DEMO.init());
 }
 window.addEventListener("pywebviewready", boot);
-if (new URLSearchParams(location.hash.slice(1)).has("pw")) {        // dentro de la app: esperar a la API
+if (IN_APP) {                                                     // dentro de la app: esperar a la API
   const t = setInterval(() => { if (hasApi()) { clearInterval(t); boot(); } }, 100);
 } else {
   setTimeout(() => { if (!hasApi()) boot(); }, 300);         // navegador normal: modo demo

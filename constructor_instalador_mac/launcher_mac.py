@@ -173,7 +173,7 @@ def web_gui() -> int | None:
 # se pone en el Dock, se expulsa el .dmg y se abre la app instalada. Los datos del cliente
 # viven en ~/Library/Application Support, asi que reinstalar o actualizar no los toca.
 APP_NAME = "Cinema Reservas.app"
-MAC_STEPS = ["Copiar a Aplicaciones", "Autorizar la app (sin avisos la próxima vez)",
+MAC_STEPS = ["Copiar a Aplicaciones", "Autorizar la app (sin avisos)",
              "Añadir al Dock", "Abrir Cinema Reservas"]
 DMG_VOLUME = Path("/Volumes/Cinema Reservas")
 
@@ -313,7 +313,10 @@ class MacSetupApi:
         self._dest = install_target()
 
     def init(self):
-        need = int(_du_mb(this_bundle())) if this_bundle() else 0
+        try:
+            need = int(_du_mb(this_bundle())) if this_bundle() else 0
+        except Exception:
+            need = 0
         try:
             free = int(shutil.disk_usage(self._dest.parent).free / 1048576)
         except Exception:
