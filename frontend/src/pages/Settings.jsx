@@ -20,6 +20,7 @@ import RemoteAccessSection from "@/components/RemoteAccessSection";
 import SettingsBanner from "@/components/SettingsBanner";
 import LicenseSection from "@/components/LicenseSection";
 import IncidentsPanel from "@/components/IncidentsPanel";
+import OfferSettingsSection from "@/components/OfferSettingsSection";
 
 const container = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.2, staggerChildren: 0.04 } } };
 
@@ -738,6 +739,9 @@ export default function Settings() {
 
       <SectionSearchContext.Provider value={searchQuery}>
       <motion.div variants={container} initial="hidden" animate="show" className="space-y-5">
+
+        {/* Tipos de evento y paquetes (lo que ofreces) */}
+        <OfferSettingsSection />
 
         {/* Language */}
         <Section icon={Globe} title={s.langTitle} desc={s.langDesc}>

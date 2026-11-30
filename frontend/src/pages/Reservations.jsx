@@ -7,7 +7,7 @@ import { useSettings, STATUS_COLOR_CLASSES } from "@/context/SettingsContext";
 import ReservationForm from "@/components/ReservationForm";
 import { useToast } from "@/hooks/use-toast";
 import { generateReservationPDF } from "@/lib/generatePDF";
-import { getEventConfig, getEventTypeName } from "@/lib/eventConfig";
+import { getEventConfig, getEventTypeName, getEventTypeList } from "@/lib/eventConfig";
 import PageHeader from "@/components/PageHeader";
 import FancySelect from "@/components/ui/FancySelect";
 import { apiMsg } from "@/lib/apiMsg";
@@ -54,7 +54,7 @@ export default function Reservations({ embedded = false }) {
     }
   };
 
-  const EVENT_TYPES = ["Boda","Quinceañera","Fiesta Social","Evento Corporativo","Conferencia","Otro"];
+  const EVENT_TYPES = getEventTypeList({ includeHidden: true });   // los de fábrica y los que agregó el usuario
 
   const load = async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);

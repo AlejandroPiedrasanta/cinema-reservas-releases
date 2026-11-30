@@ -10,24 +10,19 @@ import {
 import { motion, AnimatePresence, MotionConfig, animate as fmAnimate } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
 import { useSettings } from "@/context/SettingsContext";
-import { getEventTypeName, getEventConfig } from "@/lib/eventConfig";
+import { getEventTypeName, getEventConfig, getEventTypeList } from "@/lib/eventConfig";
 import { celebrateReservation, celebratePayment, celebrateFullPayment } from "@/lib/celebrations";
 import { apiMsg } from "@/lib/apiMsg";
 
-const EVENT_TYPES = [
-  { key: "Boda",               icon: Heart,       grad: "from-pink-400 to-rose-500" },
-  { key: "Quinceañera",        icon: Cake,        grad: "from-fuchsia-400 to-purple-500" },
-  { key: "Fiesta Social",      icon: PartyPopper, grad: "from-amber-400 to-orange-500" },
-  { key: "Evento Corporativo", icon: Briefcase,   grad: "from-cyan-400 to-blue-500" },
-  { key: "Otro",               icon: Star,        grad: "from-slate-300 to-slate-500" },
-];
+// Tipos de evento visibles (se editan en Ajustes › Tipos de evento y paquetes). El tipo que
+// ya tiene la reserva se muestra aunque esté oculto o se haya eliminado.
+function eventTypeItems(current) {
+  const keys = getEventTypeList();
+  if (current && !keys.includes(current)) keys.push(current);
+  return keys.map((key) => ({ key }));
+}
 
-const PACKAGES = [
-  { key: "",           label: "Sin paquete", icon: Tag },
-  { key: "Básico",     label: "Básico",      icon: Package },
-  { key: "Intermedio", label: "Intermedio",  icon: Package },
-  { key: "Completo",   label: "Completo",    icon: Package },
-];
+const NO_PACKAGE = { key: "", label: "Sin paquete", icon: Tag };
 
 // ── Rendimiento al escribir ──────────────────────────────────────────────────
 // Con cada tecla se vuelve a dibujar el formulario; estas piezas pesadas van memorizadas
@@ -219,19 +214,31 @@ export default function ReservationForm({ reservation, onClose, onSaved }) {
     api.get("/comprobantes/paquetes").then((r) => { if (alive) setCompPackages(r.data?.paquetes || []); }).catch(() => {});
     return () => { alive = false; };
   }, []);
+  // Paquetes propios (Ajustes › Tipos de evento y paquetes): nombre, precio y qué incluye
+  const [ownPackages, setOwnPackages] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    api.get("/offer/packages").then((r) => { if (alive) setOwnPackages(r.data?.packages || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const packages = useMemo(() => {
-    if (!compPackages.length) return PACKAGES;
-    const list = [PACKAGES[0], ...compPackages.map((p) => ({ key: p.nombre, label: p.nombre, icon: Package, price: p.precio, incluye: p.incluye }))];
+    const list = [NO_PACKAGE];
+    const has = (name) => list.some((p) => p.key.toLowerCase() === String(name).toLowerCase());
+    ownPackages
+      .filter((p) => !p.event_types?.length || p.event_types.includes(form.event_type))
+      .forEach((p) => { if (!has(p.name)) list.push({ key: p.name, label: p.name, icon: Package, price: p.price, incluye: p.includes }); });
+    compPackages.forEach((p) => { if (!has(p.nombre)) list.push({ key: p.nombre, label: p.nombre, icon: Package, price: p.precio, incluye: p.incluye }); });
     const cur = form.package_type || "";
-    if (cur && !list.some((p) => p.key.toLowerCase() === cur.toLowerCase())) list.push({ key: cur, label: cur, icon: Package });
+    if (cur && !has(cur)) list.push({ key: cur, label: cur, icon: Package });
     return list;
-  }, [compPackages, form.package_type]);
+  }, [ownPackages, compPackages, form.package_type, form.event_type]);
   const pickPackage = (pk) => setForm((x) => ({
     ...x, package_type: pk.key,
-    // con precio de Comprobantes: llena el total si está vacío o era el precio de otro paquete
-    ...(pk.price && (!Number(x.total_amount) || compPackages.some((p) => Number(p.precio) === Number(x.total_amount)))
+    // con precio: llena el total si está vacío o era el precio de otro paquete
+    ...(Number(pk.price) > 0 && (!Number(x.total_amount) || packages.some((p) => Number(p.price) === Number(x.total_amount)))
       ? { total_amount: String(pk.price) } : {}),
   }));
+  const pickedPackage = packages.find((p) => p.key && p.key.toLowerCase() === (form.package_type || "").toLowerCase());
 
   // Lock body scroll while modal open
   useEffect(() => {
@@ -564,7 +571,7 @@ export default function ReservationForm({ reservation, onClose, onSaved }) {
                 <RLabel>{noReq(f.eventType) || "Tipo de evento"}</RLabel>
                 <MemoEventTypeSlider value={form.event_type} onChange={onEventType} />
                 <select value={form.event_type} onChange={set("event_type")} data-testid="input-event-type" className="hidden">
-                  {EVENT_TYPES.map((t) => <option key={t.key} value={t.key}>{getEventTypeName(t.key)}</option>)}
+                  {eventTypeItems(form.event_type).map((t) => <option key={t.key} value={t.key}>{getEventTypeName(t.key)}</option>)}
                 </select>
               </motion.div>
 
@@ -644,9 +651,15 @@ export default function ReservationForm({ reservation, onClose, onSaved }) {
                 <select value={form.package_type} onChange={set("package_type")} data-testid="input-package" className="hidden">
                   {packages.map((pk) => <option key={pk.key || "none"} value={pk.key}>{pk.label}</option>)}
                 </select>
-                {compPackages.length > 0 && (
-                  <p className="mt-1.5 text-[11px] font-semibold text-slate-400">Paquetes y precios de tu programa Comprobantes. Al guardar, Comprobantes arma el comprobante con la foto del pago.</p>
+                {pickedPackage?.incluye?.length > 0 && (
+                  <p className="mt-2 text-[11px] font-semibold text-slate-500" data-testid="package-includes">
+                    <span className="font-black">Incluye:</span> {pickedPackage.incluye.join(" · ")}
+                  </p>
                 )}
+                <p className="mt-1.5 text-[11px] font-semibold text-slate-400">
+                  {compPackages.length > 0 ? "Incluye los paquetes de tu programa Comprobantes. " : ""}
+                  Crea o cambia tus paquetes y precios en <span className="font-black">Ajustes › Tipos de evento y paquetes</span>.
+                </p>
               </motion.div>
 
               {/* Equipo de trabajo */}
@@ -898,7 +911,8 @@ function EventTypeSlider({ value, onChange }) {
   };
   // Al soltar: el clic que sigue a un arrastre se ignora, pero solo ese
   const endDrag = () => { drag.current.down = false; setTimeout(() => { drag.current.moved = false; }, 0); };
-  const keys = EVENT_TYPES.map((t) => t.key);
+  const items = eventTypeItems(value);
+  const keys = items.map((t) => t.key);
   const onKey = (e) => {
     const i = keys.indexOf(value);
     if (e.key === "ArrowRight") { e.preventDefault(); onChange(keys[Math.min(keys.length - 1, i + 1)]); }
@@ -915,7 +929,7 @@ function EventTypeSlider({ value, onChange }) {
           WebkitMaskImage: `linear-gradient(90deg, ${edges.left ? "transparent" : "#000"} 0, #000 28px, #000 calc(100% - 28px), ${edges.right ? "transparent" : "#000"} 100%)`,
           maskImage: `linear-gradient(90deg, ${edges.left ? "transparent" : "#000"} 0, #000 28px, #000 calc(100% - 28px), ${edges.right ? "transparent" : "#000"} 100%)`,
         }}>
-        {EVENT_TYPES.map((t, idx) => {
+        {items.map((t, idx) => {
           const c = getEventConfig(t.key); const Icon = c.icon || t.icon;
           const active = value === t.key;
           return (
@@ -988,7 +1002,7 @@ function EventTypeSlider({ value, onChange }) {
       </AnimatePresence>
       {/* Puntos */}
       <div className="flex justify-center gap-1.5 -mt-0.5">
-        {EVENT_TYPES.map((t) => {
+        {items.map((t) => {
           const on = value === t.key; const c = getEventConfig(t.key);
           return (
             <motion.button key={t.key} type="button" aria-label={getEventTypeName(t.key)} onClick={() => onChange(t.key)}

@@ -856,6 +856,13 @@ export function SettingsProvider({ children }) {
     });
   };
 
+  // Reemplaza todos los ajustes de tipos de evento de una vez (ordenar, agregar, eliminar)
+  const replaceEventTypeConfigs = (next) => {
+    localStorage.setItem("cp_event_configs", JSON.stringify(next));
+    setEventConfigOverrides(next);
+    setEventConfigs(next);
+  };
+
   const resetEventTypeConfig = (typeName) => {
     setEventConfigs(prev => {
       const next = { ...prev };
@@ -1180,7 +1187,7 @@ export function SettingsProvider({ children }) {
       bgImage, changeBgImage,
       advancedStyle, changeAdvancedStyle,
       // Event & logo
-      eventConfigs, updateEventTypeConfig, resetEventTypeConfig,
+      eventConfigs, updateEventTypeConfig, resetEventTypeConfig, replaceEventTypeConfigs,
       logoUrl, pdfLogoUrl, logoSize, usePdfLogo, useCustomPdfLogo, logoHidden, updateLogoSettings,
       // Custom labels
       customLabels, changeCustomLabel, resetCustomLabels,

@@ -111,3 +111,29 @@ export const getEventConfig = (type) => {
   }
   return defaults;
 };
+
+// ── Lista de tipos de evento (Ajustes › Tipos de evento y paquetes) ─────────────
+// Los de fábrica más los que agrega el usuario. Cada uno guarda en los overrides
+// (cp_event_configs, se sincroniza con la apariencia): name, fg, iconName y además
+//   hidden: true  → no aparece al crear reservas (las que ya lo usan lo conservan)
+//   custom: true  → lo creó el usuario (se puede eliminar)
+//   order: n      → posición en la lista
+// «Conferencia» viene oculta de fábrica (el formulario nunca la mostró).
+const DEFAULT_HIDDEN = { "Conferencia": true };
+
+export function isEventTypeHidden(key) {
+  const o = _overrides[key];
+  if (o && typeof o.hidden === "boolean") return o.hidden;
+  return !!DEFAULT_HIDDEN[key];
+}
+
+export function getEventTypeList({ includeHidden = false } = {}) {
+  const customs = Object.keys(_overrides).filter((k) => _overrides[k]?.custom && !EVENT_TYPES.includes(k));
+  const all = [...EVENT_TYPES, ...customs];
+  const pos = (k, i) => (typeof _overrides[k]?.order === "number" ? _overrides[k].order : i);
+  return all
+    .map((k, i) => ({ key: k, i }))
+    .sort((a, b) => pos(a.key, a.i) - pos(b.key, b.i) || a.i - b.i)
+    .map((x) => x.key)
+    .filter((k) => includeHidden || !isEventTypeHidden(k));
+}

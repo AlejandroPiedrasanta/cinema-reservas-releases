@@ -2811,6 +2811,55 @@ async def save_appearance_snapshot(payload: dict = Body(...)):
     return {"updated_at": updated_at}
 
 
+# ── PAQUETES PROPIOS (Ajustes › Tipos de evento y paquetes) ──────────────────
+# Lista que arma el usuario: nombre, precio, qué incluye y en qué tipos de evento aparece
+# (vacío = en todos). Se guarda en app_settings, así viaja con la sincronización a la nube.
+_DEFAULT_PACKAGES = [
+    {"id": "basico", "name": "Básico", "price": 0, "includes": [], "event_types": []},
+    {"id": "intermedio", "name": "Intermedio", "price": 0, "includes": [], "event_types": []},
+    {"id": "completo", "name": "Completo", "price": 0, "includes": [], "event_types": []},
+]
+
+
+def _clean_packages(raw) -> list:
+    out, seen = [], set()
+    for i, p in enumerate(raw if isinstance(raw, list) else []):
+        if not isinstance(p, dict):
+            continue
+        name = str(p.get("name") or "").strip()[:60]
+        if not name or name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        try:
+            price = round(max(0.0, float(p.get("price") or 0)), 2)
+        except (TypeError, ValueError):
+            price = 0
+        includes = [str(x).strip()[:120] for x in (p.get("includes") or []) if str(x).strip()][:40]
+        types = [str(x)[:60] for x in (p.get("event_types") or []) if str(x).strip()][:30]
+        out.append({"id": str(p.get("id") or f"pk{i}")[:40], "name": name, "price": price,
+                    "includes": includes, "event_types": types})
+    return out[:60]
+
+
+@api_router.get("/offer/packages")
+async def get_offer_packages():
+    doc = await db.app_settings.find_one({}, {"_id": 0, "custom_packages": 1}) or {}
+    pk = doc.get("custom_packages")
+    return {"packages": pk if isinstance(pk, list) else _DEFAULT_PACKAGES, "custom": isinstance(pk, list)}
+
+
+@api_router.put("/offer/packages")
+async def save_offer_packages(payload: dict = Body(...)):
+    packages = _clean_packages(payload.get("packages"))
+    await db.app_settings.update_one({}, {"$set": {"custom_packages": packages,
+                                                   "updated_at": datetime.now(timezone.utc).isoformat()}},
+                                     upsert=True)
+    if _using_embedded:
+        await _save_embedded_data()
+        _sync_kick()
+    return {"packages": packages, "custom": True}
+
+
 # ── SAVED THEMES ─────────────────────────────────────────────────────────────
 
 # ── SAVED THEMES: sincronización 3-vías Mongo ↔ JSON local ↔ GitHub ─────────
