@@ -7,7 +7,7 @@ export default function PageBanner({ icon: Icon, title, subtitle, deco, palette,
   return (
     <motion.div
       initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, ease: "easeOut" }}
-      className="relative mb-8 overflow-hidden rounded-[2.5rem] p-7 md:p-10 border border-white/70"
+      className="page-banner relative mb-8 overflow-hidden rounded-[2.5rem] p-7 md:p-10 border border-white/70"
       style={{ background: p.bg, boxShadow: p.shadow }}
       data-testid={testId}
     >
@@ -28,13 +28,13 @@ export default function PageBanner({ icon: Icon, title, subtitle, deco, palette,
         </div>
         <div className="min-w-0">
           <motion.h1 initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.05, duration: 0.25 }}
-            className="text-[clamp(2rem,9vw,3.75rem)] font-black tracking-tight leading-none"
+            className="page-banner-title text-[clamp(2rem,9vw,3.75rem)] font-black tracking-tight leading-none"
             style={{ fontFamily: "Cabinet Grotesk, sans-serif", background: p.title, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}>
             {title}
           </motion.h1>
           {subtitle && (
             <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1, duration: 0.25 }}
-              className="text-sm md:text-base font-bold mt-2" style={{ color: p.sub, opacity: 0.75 }}>
+              className="page-banner-sub text-sm md:text-base font-bold mt-2" style={{ color: p.sub, opacity: 0.75 }}>
               {subtitle}
             </motion.p>
           )}

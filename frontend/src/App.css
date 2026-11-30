@@ -7,3 +7,19 @@
   position: relative;
   background-color: #f1f5f9;
 }
+
+/* Modo oscuro: el contenedor de la app tenía fondo claro fijo y tapaba el fondo oscuro */
+[data-dark="true"] .App { background-color: #0c0e14; }
+
+/* Modo oscuro: banners grandes de página (Base de datos, Ajustes, Apariencia, Actualizaciones)
+   tienen degradados claros en línea; se oscurecen y el título pasa a claro para que se lea */
+[data-dark="true"] .page-banner {
+  background: linear-gradient(135deg, rgba(24,27,48,0.95) 0%, rgba(18,20,36,0.95) 100%) !important;
+  border-color: rgba(255,255,255,0.08) !important;
+}
+[data-dark="true"] .page-banner-title {
+  background: linear-gradient(135deg, #f8fafc 0%, #c7d2fe 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+}
+[data-dark="true"] .page-banner-sub { color: #cbd5e1 !important; }

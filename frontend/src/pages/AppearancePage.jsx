@@ -228,7 +228,7 @@ export default function AppearancePage() {
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25, ease: "easeOut" }}
-        className="relative mb-10 overflow-hidden rounded-[2.5rem] p-8 md:p-10 border border-white/70"
+        className="page-banner relative mb-10 overflow-hidden rounded-[2.5rem] p-8 md:p-10 border border-white/70"
         style={{
           background: "linear-gradient(135deg, #fef3c7 0%, #fce7f3 40%, #dbeafe 100%)",
           boxShadow: "0 40px 100px -30px rgba(236,72,153,0.35), 0 20px 50px -20px rgba(59,130,246,0.25)",
@@ -290,7 +290,7 @@ export default function AppearancePage() {
               initial={{ opacity: 0, x: -10 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.05, duration: 0.25 }}
-              className="text-4xl md:text-6xl font-black tracking-tight leading-none"
+              className="page-banner-title text-4xl md:text-6xl font-black tracking-tight leading-none"
               style={{
                 fontFamily: "Cabinet Grotesk, sans-serif",
                 background: "linear-gradient(135deg, #831843 0%, #4c1d95 50%, #1e3a8a 100%)",

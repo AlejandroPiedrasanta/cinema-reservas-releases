@@ -388,11 +388,14 @@ async def _use_embedded_db():
 _autosave_task = None
 
 
-def _new_motor_client(url: str, timeout_ms: int = 8000):
+def _new_motor_client(url: str, timeout_ms: int = 8000, io_loop=None):
     """Cliente MongoDB (nube). Usa los certificados de certifi para TLS: en la app de Mac
     empaquetada Python no trae los del sistema y Atlas fallaria con CERTIFICATE_VERIFY_FAILED."""
     from motor.motor_asyncio import AsyncIOMotorClient
-    kw = {"serverSelectionTimeoutMS": timeout_ms}
+    # connectTimeoutMS también limita la búsqueda DNS de las direcciones mongodb+srv://
+    kw = {"serverSelectionTimeoutMS": timeout_ms, "connectTimeoutMS": timeout_ms}
+    if io_loop is not None:
+        kw["io_loop"] = io_loop
     low = url.lower()
     if (low.startswith("mongodb+srv://") or "tls=true" in low or "ssl=true" in low) and "tlscafile" not in low:
         try:
@@ -401,6 +404,24 @@ def _new_motor_client(url: str, timeout_ms: int = 8000):
         except Exception:
             pass
     return AsyncIOMotorClient(url, **kw)
+
+
+async def _new_motor_client_async(url: str, timeout_ms: int = 8000):
+    """Igual que _new_motor_client pero sin congelar el servidor: crear el cliente de una
+    dirección mongodb+srv:// hace una búsqueda DNS que bloquea. Se hace en otro hilo y con
+    tiempo máximo, así la app sigue respondiendo mientras se conecta."""
+    loop = asyncio.get_running_loop()
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(_new_motor_client, url, timeout_ms, loop),
+            timeout=timeout_ms / 1000 + 7)
+    except asyncio.TimeoutError:
+        raise RuntimeError("DNS timed out: no se encontró el servidor")
+
+
+async def _mongo_ping(cli, timeout_ms: int = 8000):
+    """Ping con tiempo máximo (por si el driver no respeta sus propios límites)."""
+    await asyncio.wait_for(cli[DB_NAME].command("ping"), timeout=timeout_ms / 1000 + 7)
 
 
 # ─── Lifespan ─────────────────────────────────────────────
@@ -1447,8 +1468,8 @@ async def test_db_connection(req: DBConnectRequest):
         raise HTTPException(status_code=400, detail="La dirección debe empezar por mongodb:// o mongodb+srv://")
     test_client = None
     try:
-        test_client = _new_motor_client(url, 8000)
-        await test_client[DB_NAME].command("ping")
+        test_client = await _new_motor_client_async(url, 8000)
+        await _mongo_ping(test_client)
         return {"success": True, "message": "Conexión exitosa"}
     except Exception as e:
         raise HTTPException(status_code=400, detail=_mongo_error_text(e))
@@ -1495,8 +1516,8 @@ async def switch_database(req: DBConnectRequest):
         raise HTTPException(status_code=400, detail="La dirección debe empezar por mongodb:// o mongodb+srv://")
     # Switch to MongoDB URL
     try:
-        new_client = _new_motor_client(url, 8000)
-        await new_client[DB_NAME].command("ping")
+        new_client = await _new_motor_client_async(url, 8000)
+        await _mongo_ping(new_client)
     except Exception as e:
         raise HTTPException(status_code=400, detail=_mongo_error_text(e))
     if _using_embedded:
@@ -1527,7 +1548,7 @@ async def reset_database():
     else:
         if _using_embedded:
             await _save_embedded_data()
-        new_client = _new_motor_client(default_url)
+        new_client = await _new_motor_client_async(default_url)
         db = new_client[DB_NAME]
         client = new_client
         _using_embedded = False
@@ -7062,9 +7083,9 @@ def _sync_active() -> bool:
     return bool(cfg.get("enabled") and cfg.get("url") and _using_embedded and not _EN_NUBE)
 
 
-def _sync_remote_db(url: str):
+async def _sync_remote_db(url: str):
     if _sync["client"] is None or _sync["url"] != url:
-        _sync["client"] = _new_motor_client(url, 8000)
+        _sync["client"] = await _new_motor_client_async(url, 8000)
         _sync["url"] = url
     return _sync["client"][DB_NAME]
 
@@ -7092,7 +7113,7 @@ async def _sync_once() -> dict:
     _sync["status"] = "syncing"
     pulled = pushed = 0
     try:
-        rdb = _sync_remote_db(_sync_cfg()["url"])
+        rdb = await _sync_remote_db(_sync_cfg()["url"])
         await asyncio.wait_for(rdb.command("ping"), timeout=10)
         state = _sync_load_state()
         changed_local = False
@@ -7235,11 +7256,15 @@ async def set_storage_modes(payload: dict = Body(...)):
     if want_cloud:
         if not url.lower().startswith(("mongodb://", "mongodb+srv://")):
             raise HTTPException(status_code=400, detail="Pega la dirección de tu base en Atlas (empieza con mongodb+srv://).")
+        test = None
         try:
-            test = _new_motor_client(url, 8000)
-            await test[DB_NAME].command("ping")
+            test = await _new_motor_client_async(url, 8000)
+            await _mongo_ping(test)
         except Exception as e:
             raise HTTPException(status_code=400, detail=_mongo_error_text(e))
+        finally:
+            if test is not None:
+                test.close()
 
     was_direct = not _using_embedded
     if want_local:
@@ -7256,9 +7281,12 @@ async def set_storage_modes(payload: dict = Body(...)):
                 SYNC_STATE_FILE.unlink(missing_ok=True)      # primera vez: se juntan las dos sin borrar nada
             elif was_direct:
                 pass                                         # estado ya marcado al copiar
-            res = await _sync_once()
-            msg = (f"Listo: tus datos se guardan en esta PC y en la nube "
-                   f"({res.get('pushed', 0)} subidos, {res.get('pulled', 0)} bajados).")
+            # la primera sincronización puede tardar (sube todo): se hace en segundo plano
+            # para que la pantalla no se quede esperando; la tarjeta muestra «Sincronizando…»
+            _sync["status"] = "syncing"
+            asyncio.create_task(_sync_once())
+            msg = ("Conectado: tus datos se guardan en esta PC y en la nube. "
+                   "La primera sincronización sigue en segundo plano.")
         else:
             _sync_save_cfg({"enabled": False, "url": url})
             msg = "Listo: tus datos se guardan solo en esta PC."
@@ -7272,7 +7300,7 @@ async def set_storage_modes(payload: dict = Body(...)):
             await _sync_once()
         if _using_embedded:
             await _save_embedded_data()
-        new_client = _new_motor_client(url, 8000)
+        new_client = await _new_motor_client_async(url, 8000)
         db = new_client[DB_NAME]
         client = new_client
         CUSTOM_DB_FILE.write_text(url)
