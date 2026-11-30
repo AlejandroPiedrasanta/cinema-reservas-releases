@@ -304,6 +304,14 @@ export const getZipPassword = () => api.get("/security/zip-password").then(r => 
 export const setZipPassword = (new_password) => api.post("/security/zip-password", { new_password }).then(r => r.data);
 export const resetZipPassword = () => api.post("/security/zip-password/reset").then(r => r.data);
 
+// Acceso desde el celular (túnel gratis de Cloudflare)
+export const getRemoteStatus = () => api.get("/remote/status").then(r => r.data);
+export const setRemoteEnabled = (enabled, password) => api.post("/remote/enable", { enabled, password }).then(r => r.data);
+export const setRemoteNotify = (notify) => api.put("/remote/notify", { notify }).then(r => r.data);
+export const sendRemoteLink = () => api.post("/remote/send").then(r => r.data);
+export const restartRemote = () => api.post("/remote/restart").then(r => r.data);
+export const logoutAllRemote = () => api.post("/remote/logout-all").then(r => r.data);
+
 // GitHub Integration
 export const getGithubConfig = () => api.get("/github/config").then(r => r.data);
 export const saveGithubConfig = (data) => api.post("/github/config", data).then(r => r.data);

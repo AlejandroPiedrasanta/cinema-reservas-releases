@@ -15,11 +15,11 @@ const TOUR_STEPS = [
     title: "¡Bienvenido a Cinema Productions! 🎬",
     desc: "Un recorrido rápido por lo esencial: cómo crear una reserva, ver estadísticas, calendario, socios y dónde se guardan tus datos.",
     tips: ["7 pasos rápidos", "≈ 1 minuto", "Puedes reiniciarlo desde Apariencia"] },
-  { route: "/reservaciones", target: '[data-testid="new-reservation-btn"]', icon: Zap, gradient: "from-amber-500 to-orange-500",
+  { route: "/calendario", target: '[data-testid="new-event-btn"]', icon: Zap, gradient: "from-amber-500 to-orange-500",
     title: "Crea una nueva reserva",
     desc: "Pulsa «Nueva reserva» y llena cliente, fecha, tipo de evento, anticipo y paquete. El saldo se calcula solo.",
     tips: ["Anticipo y saldo automáticos", "Sube comprobantes de pago", "Guarda estado del evento"] },
-  { route: "/dashboard", target: '[data-testid="stats-grid"]', icon: TrendingUp, gradient: "from-emerald-500 to-teal-500",
+  { route: "/dashboard", target: '[data-testid="monthly-events-banner"]', icon: TrendingUp, gradient: "from-emerald-500 to-teal-500",
     title: "Estadísticas en vivo",
     desc: "Aquí ves lo importante de un vistazo: próximos eventos, ingresos reales y saldos pendientes por cobrar.",
     tips: ["Se actualiza solo", "Ingresos y saldos", "Próximos eventos"] },
@@ -31,7 +31,7 @@ const TOUR_STEPS = [
     title: "Tu equipo (Socios)",
     desc: "Registra a tus socios (fotógrafos, videógrafos, editores), asígnales eventos y controla si les debes o ya pagaste.",
     tips: ["Fotos de perfil", "Tarifa por evento", "Estado Pendiente / Pagado"] },
-  { route: "/base-de-datos", target: '[data-testid="db-url-input"]', icon: Cloud, gradient: "from-emerald-500 to-green-500",
+  { route: "/base-de-datos", target: '[data-testid="data-location-block"]', icon: Cloud, gradient: "from-emerald-500 to-green-500",
     title: "Tus datos: local o en la nube",
     desc: "Puedes guardar todo localmente en este equipo, o conectar tu propio MongoDB (Atlas, NAS o servidor) para acceder desde varios dispositivos.",
     tips: ["💾 Modo local sin cuenta", "☁️ MongoDB Atlas gratis", "Cambia entre modos cuando quieras"] },
@@ -40,6 +40,20 @@ const TOUR_STEPS = [
     desc: "Ya conoces lo básico. Empieza creando tu primera reserva. Puedes volver a ver este tutorial desde Apariencia.",
     tips: ["Reinicia el tutorial cuando quieras", "Explora las demás secciones", "¡A trabajar!"] },
 ];
+
+// Foco visible: en celular un bloque alto (el calendario) no cabe; se resalta solo la parte
+// de arriba para dejar sitio a la tarjeta
+const maxFocusH = () => window.innerHeight * (window.innerWidth < 640 ? 0.42 : 0.6);
+const fitRect = (r) => {
+  const top = Math.max(r.top, 8);
+  const bottom = Math.min(r.bottom, window.innerHeight - 8);
+  return {
+    top,
+    left: Math.max(r.left, 8),
+    width: Math.min(r.width, window.innerWidth - 16),
+    height: Math.max(24, Math.min(bottom - top, maxFocusH())),
+  };
+};
 
 // Rendimiento: sin partículas flotantes ni pulsos infinitos (eran ~35 animaciones a la vez
 // durante el tutorial); el aspecto en reposo es el mismo.
@@ -69,8 +83,10 @@ export default function WelcomeTour() {
         return;
       }
 
-      // Scroll y esperar
-      el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+      // Scroll y esperar (lo alto se muestra desde su parte de arriba, bajo la barra superior)
+      const tall = el.getBoundingClientRect().height > maxFocusH();
+      el.style.scrollMarginTop = "84px";
+      el.scrollIntoView({ behavior: "smooth", block: tall ? "start" : "center", inline: "nearest" });
 
       // Esperar a que termine el scroll (múltiples mediciones)
       let stableCount = 0;
@@ -86,12 +102,7 @@ export default function WelcomeTour() {
           stableCount++;
           if (stableCount >= 2) {
             // Rect estable: mostrarlo
-            setRect({
-              top: Math.max(r.top, 8),
-              left: Math.max(r.left, 8),
-              width: Math.min(r.width, window.innerWidth - 16),
-              height: Math.min(r.height, window.innerHeight - 16),
-            });
+            setRect(fitRect(r));
             return;
           }
         } else {
@@ -118,26 +129,28 @@ export default function WelcomeTour() {
   // Re-localizar target al hacer scroll o resize (spotlight sigue al elemento)
   useEffect(() => {
     if (!showTour || !current?.target) return;
-    const el = document.querySelector(current.target);
-    if (!el) return;
+    // El elemento se busca en cada medición: al cambiar de paso la página nueva aún no
+    // existía y el foco se quedaba donde terminaba un scroll suave
     let raf = null;
+    const measureNow = () => {
+      const el = document.querySelector(current.target);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width > 4 && r.height > 4) {
+        const n = fitRect(r);
+        setRect(p => (p && Math.abs(p.top - n.top) < 1 && Math.abs(p.left - n.left) < 1
+          && Math.abs(p.width - n.width) < 1 && Math.abs(p.height - n.height) < 1) ? p : n);
+      }
+    };
     const update = () => {
       if (raf) cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const r = el.getBoundingClientRect();
-        if (r.width > 4 && r.height > 4) {
-          setRect({
-            top: Math.max(r.top, 8),
-            left: Math.max(r.left, 8),
-            width: Math.min(r.width, window.innerWidth - 16),
-            height: Math.min(r.height, window.innerHeight - 16),
-          });
-        }
-      });
+      raf = requestAnimationFrame(measureNow);
     };
+    const settle = setInterval(measureNow, 400);   // la página termina de cargar o de desplazarse
     window.addEventListener("scroll", update, { passive: true, capture: true });
     window.addEventListener("resize", update);
     return () => {
+      clearInterval(settle);
       window.removeEventListener("scroll", update, { capture: true });
       window.removeEventListener("resize", update);
       if (raf) cancelAnimationFrame(raf);
@@ -159,6 +172,10 @@ export default function WelcomeTour() {
   const prev = () => { if (step > 0) setStep(step - 1); };
 
   const Icon = current.icon;
+  // Si lo señalado está en la mitad de abajo, la tarjeta va arriba para no taparlo (en
+  // celular casi siempre pasa)
+  const vh = window.innerHeight;
+  const cardOnTop = !!rect && rect.top + rect.height / 2 > vh / 2;
   const isLast = step === total - 1;
   const isFirst = step === 0;
 
@@ -175,7 +192,7 @@ export default function WelcomeTour() {
             <div
               className="fixed rounded-2xl pointer-events-none"
               style={{
-                top: rect.top - 10, left: rect.left - 10, width: rect.width + 20, height: rect.height + 20,
+                top: rect.top - 6, left: Math.max(rect.left - 6, 2), width: Math.min(rect.width + 12, window.innerWidth - 4), height: rect.height + 12,
                 boxShadow: "0 0 0 9999px rgba(15,23,42,0.75)",
                 border: "3px solid rgba(167,139,250,0.9)",
               }}
@@ -190,7 +207,7 @@ export default function WelcomeTour() {
               ))}
             </div>
             {/* Flecha apuntando al target si está lejos del card */}
-            {rect.top < window.innerHeight - 260 && rect.top + rect.height < window.innerHeight - 240 && (
+            {!cardOnTop && window.innerWidth >= 640 && rect.top + rect.height < vh - 300 && (
               <motion.div
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -219,14 +236,20 @@ export default function WelcomeTour() {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }}
           transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[min(500px,94vw)] rounded-3xl overflow-hidden"
+          // centrado con márgenes automáticos: framer-motion usa «transform» para animar y
+          // borraba el -translate-x-1/2 (la tarjeta salía corrida y cortada en el celular)
+          className="fixed inset-x-0 mx-auto w-[min(500px,calc(100vw-24px))] rounded-3xl overflow-hidden flex flex-col"
           style={{
+            ...(cardOnTop
+              ? { top: "max(12px, env(safe-area-inset-top))" }
+              : { bottom: "max(12px, env(safe-area-inset-bottom))" }),
+            maxHeight: "calc(100dvh - 24px)",
             boxShadow: "0 32px 100px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.1)",
           }}
           data-testid="tour-card"
         >
           {/* Header con gradiente dinámico */}
-          <div className={`relative bg-gradient-to-br ${current.gradient} p-5 overflow-hidden`}>
+          <div className={`relative bg-gradient-to-br ${current.gradient} p-4 sm:p-5 overflow-hidden shrink-0`}>
             {/* Brillos decorativos (quietos, con la opacidad media que tenía la animación) */}
             <div
               className="absolute -top-8 -right-8 w-40 h-40 rounded-full bg-white/20"
@@ -242,7 +265,7 @@ export default function WelcomeTour() {
                 <Sparkles size={10} /> Paso {step + 1} / {total}
               </span>
               <button onClick={endTour} data-testid="tour-skip-btn"
-                className="flex items-center gap-1 text-[11px] font-bold text-white/80 hover:text-white transition-colors">
+                className="flex items-center gap-1 text-[11px] font-bold text-white/80 hover:text-white transition-colors -my-2 -mr-2 px-2 py-2">
                 Saltar <X size={13} />
               </button>
             </div>
@@ -250,8 +273,8 @@ export default function WelcomeTour() {
             <div className="relative flex items-start gap-3">
               {/* Icono */}
               <div className="relative flex-shrink-0">
-                <div className="relative w-14 h-14 rounded-2xl bg-white/25 flex items-center justify-center">
-                  <Icon size={28} className="text-white" strokeWidth={2} />
+                <div className="relative w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-white/25 flex items-center justify-center">
+                  <Icon className="text-white w-[22px] h-[22px] sm:w-7 sm:h-7" strokeWidth={2} />
                 </div>
               </div>
 
@@ -260,7 +283,7 @@ export default function WelcomeTour() {
                   key={`title-${step}`}
                   initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.08, duration: 0.2, ease: "easeOut" }}
-                  className="text-xl font-black leading-tight"
+                  className="text-lg sm:text-xl font-black leading-tight break-words"
                   style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}
                 >
                   {current.title}
@@ -269,7 +292,7 @@ export default function WelcomeTour() {
                   key={`desc-${step}`}
                   initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.12, duration: 0.2, ease: "easeOut" }}
-                  className="text-sm text-white/90 leading-snug mt-1"
+                  className="text-[13px] sm:text-sm text-white/90 leading-snug mt-1"
                 >
                   {current.desc}
                 </motion.p>
@@ -278,7 +301,7 @@ export default function WelcomeTour() {
           </div>
 
           {/* Body con tips destacados */}
-          <div className="bg-white p-5 space-y-3">
+          <div className="bg-white p-4 sm:p-5 space-y-3 overflow-y-auto">
             {/* Tips como chips */}
             <div className="flex flex-wrap gap-1.5">
               {current.tips?.map((tip, i) => (
@@ -310,7 +333,7 @@ export default function WelcomeTour() {
                 whileTap={{ scale: 0.95 }}
                 onClick={prev} disabled={isFirst}
                 data-testid="tour-prev-btn"
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none transition-colors"
               >
                 <ArrowLeft size={13} /> Anterior
               </motion.button>
@@ -319,7 +342,7 @@ export default function WelcomeTour() {
                 whileHover={{ scale: 1.06, x: 2 }}
                 whileTap={{ scale: 0.94 }}
                 onClick={next} data-testid="tour-next-btn"
-                className={`flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-white text-xs font-black bg-gradient-to-r ${current.gradient} shadow-lg`}
+                className={`flex items-center gap-1.5 px-5 py-3 rounded-xl text-white text-xs font-black bg-gradient-to-r ${current.gradient} shadow-lg`}
                 style={{ boxShadow: "0 8px 24px rgba(139,92,246,0.35)" }}
               >
                 {isLast ? (

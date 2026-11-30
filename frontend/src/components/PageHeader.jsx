@@ -61,7 +61,7 @@ function PageHeader({
 
         <div className="min-w-0">
           <h1
-            className="relative text-4xl sm:text-5xl font-black gradient-text tracking-tight leading-none overflow-hidden"
+            className="relative text-[clamp(1.85rem,9vw,3rem)] font-black gradient-text tracking-tight leading-none overflow-hidden"
             style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}
           >
             {title}

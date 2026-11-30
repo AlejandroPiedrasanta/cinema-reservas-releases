@@ -277,7 +277,7 @@ export default function Dashboard() {
   const isEventSoon = daysToNext !== null && daysToNext <= 3;
 
   return (
-    <div className="px-6 py-8 max-w-7xl mx-auto">
+    <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto">
       {/* Header */}
       <PageHeader
         icon={LayoutDashboard}
@@ -390,16 +390,16 @@ export default function Dashboard() {
         transition={{ duration: 0.25, delay: 0.1 }}
         className="glass rounded-3xl overflow-hidden relative"
       >
-        <div className="flex items-center justify-between px-6 py-5 border-b border-white/40">
-          <div className="flex items-center gap-3">
-            <h2 className="text-lg font-black text-slate-900" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 sm:py-5 border-b border-white/40">
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0">
+            <h2 className="text-lg font-black text-slate-900 whitespace-nowrap" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>
               {d.upcomingTitle}
             </h2>
-            <span className="text-[11px] font-black px-2.5 py-1 rounded-full btn-primary text-white">
+            <span className="text-[11px] font-black px-2.5 py-1 rounded-full btn-primary text-white whitespace-nowrap">
               {currentMonthName}
             </span>
             {recent.length > 0 && (
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 whitespace-nowrap">
                 {recent.length} {language === "es" ? "evento(s)" : "event(s)"}
               </span>
             )}
@@ -407,7 +407,7 @@ export default function Dashboard() {
           <motion.button
             whileHover={{ x: 3 }}
             onClick={() => navigate("/reservaciones")}
-            className="text-xs font-bold flex items-center gap-1.5 transition-colors"
+            className="text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             style={{ color: "var(--t-from)" }}
             data-testid="view-all-link"
           >

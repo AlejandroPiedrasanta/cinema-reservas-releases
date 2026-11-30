@@ -45,7 +45,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, eventsByDate, nextEvent
 
   return (
     <motion.div key={`grid-${month}-${year}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}
-      className="grid grid-cols-7 gap-1.5 p-2 sm:p-3" data-testid="calendar-grid">
+      className="grid grid-cols-7 gap-1 sm:gap-1.5 p-1.5 sm:p-3" data-testid="calendar-grid">
       {cells.map((day, i) => {
         const dayEvents = day ? (eventsByDate.get(`${year}-${pad2(month + 1)}-${pad2(day)}`) || NO_EVENTS) : NO_EVENTS;
         const visible = dayEvents.slice(0, 3);
@@ -63,7 +63,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, eventsByDate, nextEvent
         return (
           <div
             key={i}
-            className={`relative min-h-[112px] p-2 rounded-2xl border group/cell overflow-hidden transition-[transform,background-color,border-color,box-shadow] duration-200 ${
+            className={`relative min-h-[60px] sm:min-h-[112px] p-1 sm:p-2 rounded-xl sm:rounded-2xl border group/cell overflow-hidden transition-[transform,background-color,border-color,box-shadow] duration-200 ${
               liftable ? "hover:-translate-y-[3px] hover:scale-[1.035]" : ""
             } ${
               !day ? "bg-transparent border-transparent" :
@@ -91,7 +91,7 @@ const MonthGrid = memo(function MonthGrid({ year, month, eventsByDate, nextEvent
                   style={{ background: `radial-gradient(circle at 30% 20%, ${primaryColor.fg}30, transparent 65%)` }}
                 />
                 {/* Sparkle esquina */}
-                <div className="absolute top-1 right-1 pointer-events-none">
+                <div className="absolute top-1 right-1 pointer-events-none hidden sm:block">
                   <Sparkles size={9} style={{ color: primaryColor.fg }} strokeWidth={2.5} className="opacity-60" />
                 </div>
               </>
@@ -124,9 +124,9 @@ const MonthGrid = memo(function MonthGrid({ year, month, eventsByDate, nextEvent
 
             {day && (
               <div className="relative z-[1]">
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex items-center justify-center sm:justify-between mb-1 sm:mb-1.5">
                   <span
-                    className={`inline-flex items-center justify-center min-w-[28px] h-7 px-1.5 text-sm rounded-xl font-black transition-all hover:scale-[1.15] ${
+                    className={`inline-flex items-center justify-center min-w-[22px] h-6 px-1 text-xs sm:min-w-[28px] sm:h-7 sm:px-1.5 sm:text-sm rounded-lg sm:rounded-xl font-black transition-all hover:scale-[1.15] ${
                       todayCell ? "theme-today shadow-md" :
                       past ? "text-slate-300" :
                       hasEvents ? "text-slate-800 group-hover/cell:bg-white/80" :
@@ -139,14 +139,14 @@ const MonthGrid = memo(function MonthGrid({ year, month, eventsByDate, nextEvent
                   </span>
                   {hasEvents ? (
                     <span
-                      className="text-[9px] font-black px-1.5 py-0.5 rounded-full text-white shadow-sm flex-shrink-0 transition-transform duration-200 hover:scale-[1.2] hover:rotate-[5deg]"
+                      className="hidden sm:inline text-[9px] font-black px-1.5 py-0.5 rounded-full text-white shadow-sm flex-shrink-0 transition-transform duration-200 hover:scale-[1.2] hover:rotate-[5deg]"
                       style={{ background: primaryColor.fg }}
                     >
                       {dayEvents.length}
                     </span>
                   ) : (
                     !past && (
-                      <span className="opacity-0 group-hover/cell:opacity-100 transition-[opacity,transform] duration-200 hover:scale-[1.3] hover:rotate-90">
+                      <span className="hidden sm:inline opacity-0 group-hover/cell:opacity-100 transition-[opacity,transform] duration-200 hover:scale-[1.3] hover:rotate-90">
                         <div className="w-5 h-5 rounded-full bg-white/70 flex items-center justify-center shadow-sm">
                           <Plus size={11} className="text-slate-500" strokeWidth={2.5} />
                         </div>
@@ -166,11 +166,11 @@ const MonthGrid = memo(function MonthGrid({ year, month, eventsByDate, nextEvent
                         onMouseEnter={(e) => onChipEnter(ev, e)}
                         onMouseLeave={onChipLeave}
                         style={{ borderLeftColor: c.fg, background: `linear-gradient(90deg, ${c.bg}, ${c.bg}cc)`, "--chip-shadow": `0 4px 14px ${c.fg}44` }}
-                        className="flex items-center gap-1 pl-1.5 pr-1.5 py-1 rounded-lg border-l-[3px] cursor-pointer shadow-sm transition-[transform,box-shadow] duration-200 hover:scale-[1.06] hover:translate-x-[3px] hover:[box-shadow:var(--chip-shadow)] active:scale-[0.96]"
+                        className="flex items-center justify-center sm:justify-start gap-1 px-0.5 sm:pl-1.5 sm:pr-1.5 py-1 rounded-md sm:rounded-lg border-l-2 sm:border-l-[3px] cursor-pointer shadow-sm transition-[transform,box-shadow] duration-200 hover:scale-[1.06] hover:translate-x-[3px] hover:[box-shadow:var(--chip-shadow)] active:scale-[0.96]"
                         data-testid={`calendar-event-${ev.id}`}
                       >
                         <EvIcon size={10} style={{ color: c.fg }} strokeWidth={2.3} className="flex-shrink-0" />
-                        <span className="text-[10px] font-black truncate leading-tight" style={{ color: c.fg }}>
+                        <span className="hidden sm:inline text-[10px] font-black truncate leading-tight" style={{ color: c.fg }}>
                           {ev.event_time ? `${ev.event_time} ` : ""}{ev.event_type || ev.client_name}
                         </span>
                       </div>
@@ -178,10 +178,10 @@ const MonthGrid = memo(function MonthGrid({ year, month, eventsByDate, nextEvent
                   })}
                   {extra > 0 && (
                     <span
-                      className="text-[10px] font-black pl-1 block cursor-pointer transition-transform duration-200 hover:scale-[1.08] hover:translate-x-[2px]"
+                      className="text-[9px] sm:text-[10px] font-black text-center sm:text-left sm:pl-1 block cursor-pointer transition-transform duration-200 hover:scale-[1.08] hover:translate-x-[2px]"
                       style={{ color: primaryColor?.fg || "#94a3b8" }}
                     >
-                      + {extra} {es ? "más" : "more"}
+                      +{extra}<span className="hidden sm:inline"> {es ? "más" : "more"}</span>
                     </span>
                   )}
                 </div>
@@ -265,7 +265,7 @@ export default function CalendarView() {
   const openEvent = useCallback((id) => navigate(`/reservaciones/${id}`), [navigate]);
 
   return (
-    <div className="px-6 py-8 max-w-7xl mx-auto">
+    <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto">
       {/* Header */}
       <PageHeader
         icon={viewMode === "list" ? CalendarCheck : CalendarDays}

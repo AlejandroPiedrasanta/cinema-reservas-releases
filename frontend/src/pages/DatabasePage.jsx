@@ -1258,7 +1258,7 @@ export default function DatabasePage() {
   };
 
   return (
-    <div className="px-6 py-8 max-w-7xl mx-auto">
+    <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto">
 
       {/* ── Header (editorial) ── */}
       <motion.div initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }} className="mb-10">
@@ -1268,7 +1268,7 @@ export default function DatabasePage() {
               <span className="w-6 h-px bg-slate-300" />
               {language === "en" ? "Section · storage" : "Sección · almacenamiento"}
             </div>
-            <h1 className="text-[52px] leading-none font-black text-slate-900 tracking-tight" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>
+            <h1 className="text-[40px] sm:text-[52px] leading-none font-black text-slate-900 tracking-tight" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>
               {language === "en" ? <>Data<span className="italic font-light text-slate-500">base</span></>
                 : <>Base de <span className="italic font-light text-slate-500">datos</span></>}
             </h1>
@@ -1305,7 +1305,7 @@ export default function DatabasePage() {
       <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-6">
 
         {/* ── ¿Dónde guardamos tus datos? (carpeta elegible) ── */}
-        <motion.div variants={fadeUp}>
+        <motion.div variants={fadeUp} data-testid="data-location-block">
           <DataLocation />
         </motion.div>
 

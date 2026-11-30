@@ -207,7 +207,7 @@ export function SecuritySection() {
                   data-testid="security-current-password" className={inputCls} />
               </div>
             )}
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="relative">
                 <input type={showPass ? "text" : "password"} value={newPass} onChange={e => setNewPass(e.target.value)}
                   placeholder={es ? (security.passwordEnabled ? "Nueva contraseña" : "Contraseña (mín. 4)") : "New password"}

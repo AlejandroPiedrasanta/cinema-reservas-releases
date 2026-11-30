@@ -195,7 +195,7 @@ export default function ReservationDetail() {
   }, [reservation?.client_name]);
 
   if (loading) return (
-    <div className="px-6 py-8 max-w-7xl mx-auto space-y-4">
+    <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto space-y-4">
       <div className="h-10 w-64 glass rounded-2xl animate-pulse" />
       <div className="h-56 glass rounded-3xl animate-pulse" />
     </div>
@@ -219,7 +219,7 @@ export default function ReservationDetail() {
     `Hace ${Math.abs(daysToEvent)} días`;
 
   return (
-    <div className="px-6 py-8 max-w-7xl mx-auto">
+    <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto">
       {/* ============= HERO ============= */}
       <motion.div
         initial={{ opacity: 0, y: -8 }}
@@ -294,7 +294,7 @@ export default function ReservationDetail() {
 
             <motion.h1
               initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}
-              className="rd-title truncate"
+              className="rd-title line-clamp-2 sm:line-clamp-1 break-words"
               data-testid="client-name-title"
             >
               {reservation.client_name}

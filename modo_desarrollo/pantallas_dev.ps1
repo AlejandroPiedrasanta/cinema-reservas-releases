@@ -9,6 +9,9 @@ try { $c = New-Object Net.Sockets.TcpClient; $c.Connect("127.0.0.1", 8002); $api
 if (-not $apiUp) {
     Start-Process pwsh -ArgumentList "-NoProfile", "-File", "$PSScriptRoot\servidor_dev.ps1" -WindowStyle Hidden
 }
+# Node portatil de modo_desarrollo\_node (si no hay Node instalado en el sistema)
+$nodeDir = Get-ChildItem "$PSScriptRoot\_node" -Directory -Filter "node-v*" -ErrorAction SilentlyContinue | Select-Object -Last 1
+if ($nodeDir -and -not (Get-Command npx -ErrorAction SilentlyContinue)) { $env:PATH = "$($nodeDir.FullName);$env:PATH" }
 Set-Location $front
 if (-not (Test-Path "node_modules")) { npx --yes yarn@1.22.22 install --frozen-lockfile }
 npx vite --config vite.local.config.mjs

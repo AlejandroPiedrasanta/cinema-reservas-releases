@@ -81,6 +81,9 @@ load_dotenv(ROOT_DIR / '.env')
 
 DB_NAME = os.environ.get('DB_NAME', 'cinema_productions')
 MONGO_URL = os.environ.get('MONGO_URL', 'embedded')
+# Versión en la nube (Render u otro servidor): la app corre sin la PC; los datos viven en
+# MongoDB Atlas y SIEMPRE se entra con la contraseña de la app.
+_EN_NUBE = bool(os.environ.get("CR_NUBE") or os.environ.get("RENDER"))
 CUSTOM_DB_FILE = ROOT_DIR / '.db_override'
 # Cuando app.py está dentro de "_sistema (NO TOCAR)/", los backups deben quedar
 # VISIBLES en el directorio superior (la carpeta raíz de la app de escritorio).
@@ -408,6 +411,19 @@ async def lifespan(app_instance: FastAPI):
     _task = None
 
     # ── Verify MongoDB connection or fall back to embedded ──────────────────
+    if _EN_NUBE and _using_embedded:
+        # el disco de un servidor en la nube se borra al reiniciar: sin Atlas se perderían datos
+        raise RuntimeError("Versión en la nube: falta MONGO_URL con la dirección de MongoDB Atlas.")
+    if _EN_NUBE:
+        for _i in range(6):             # en la nube no hay base local de respaldo: se reintenta
+            try:
+                await asyncio.wait_for(db.command("ping"), timeout=10.0)
+                break
+            except Exception as _e:
+                logger.error("Nube: MongoDB Atlas no responde (%s). Reintento %d/6", _e, _i + 1)
+                await asyncio.sleep(5)
+        else:
+            raise RuntimeError("Versión en la nube: no se pudo conectar con MongoDB Atlas.")
     if not _using_embedded:
         try:
             await asyncio.wait_for(db.command("ping"), timeout=9.0)
@@ -552,7 +568,12 @@ async def lifespan(app_instance: FastAPI):
         sync_comprobantes.configurar(DATA_DIR)
         _sync_task = asyncio.create_task(sync_comprobantes.bucle(lambda: db, _save_embedded_data))
 
+    # ── Acceso desde el celular (túnel), si el cliente lo activó ─────────────
+    _remote_task = asyncio.create_task(_remote_watchdog()) if not _EN_NUBE else asyncio.create_task(asyncio.sleep(0))
+
     yield
+    _remote_task.cancel()
+    await asyncio.to_thread(_stop_tunnel)
     _rem_task.cancel()
     if _sync_task:
         _sync_task.cancel()
@@ -3215,9 +3236,18 @@ async def set_app_password_endpoint(payload: dict = Body(...)):
         {"$set": {"app_password_hash": _hash_app_password(password), "app_password_hint": hint}},
         upsert=True,
     )
+    msg = "Contraseña guardada"
+    if len(password) < _REMOTE_MIN_PASSWORD:
+        prev = await db.app_settings.find_one({}, {"remote_access_enabled": 1}) or {}
+        if prev.get("remote_access_enabled"):
+            await db.app_settings.update_one({}, {"$set": {"remote_access_enabled": False}})
+            await asyncio.to_thread(_stop_tunnel)
+            msg += (f". El acceso desde el celular se apagó: necesita una contraseña de al menos "
+                    f"{_REMOTE_MIN_PASSWORD} caracteres")
+    _remote_reset_sessions()
     if _using_embedded:
         asyncio.create_task(_save_embedded_data())
-    return {"message": "Contraseña guardada"}
+    return {"message": msg}
 
 
 async def _attempts_guard() -> dict:
@@ -3293,7 +3323,10 @@ async def reset_password_with_license(payload: dict = Body(...)):
         await _attempt_failed(cfg, "Esa no es la clave de licencia de este equipo")
     await db.app_settings.update_one({}, {"$unset": {"app_password_hash": "", "app_password_hint": ""},
                                           "$set": {"security_config.failed_attempts": 0,
-                                                   "security_config.locked_until": ""}})
+                                                   "security_config.locked_until": "",
+                                                   "remote_access_enabled": False}})
+    await asyncio.to_thread(_stop_tunnel)
+    _remote_reset_sessions()
     if _using_embedded:
         await _save_embedded_data()
     return {"valid": True, "message": "Listo: se quitó la contraseña. Puedes crear una nueva en Ajustes › Seguridad."}
@@ -3307,7 +3340,10 @@ async def remove_app_password_endpoint(payload: dict = Body(...)):
     cfg = await _attempts_guard()
     if not _verify_app_password(payload.get("current_password") or "", doc["app_password_hash"]):
         await _attempt_failed(cfg, "La contraseña actual es incorrecta")
-    await db.app_settings.update_one({}, {"$unset": {"app_password_hash": "", "app_password_hint": ""}})
+    await db.app_settings.update_one({}, {"$unset": {"app_password_hash": "", "app_password_hint": ""},
+                                          "$set": {"remote_access_enabled": False}})
+    await asyncio.to_thread(_stop_tunnel)
+    _remote_reset_sessions()
     if _using_embedded:
         asyncio.create_task(_save_embedded_data())
     return {"message": "Contraseña eliminada"}
@@ -6874,7 +6910,564 @@ async def _global_exception_handler_desktop(request, exc):
     })
 
 
-# ─── App config ───────────────────────────────────────────
+# ─── ACCESO DESDE EL CELULAR (túnel gratis de Cloudflare + inicio de sesión) ─────────────
+# La app sigue corriendo en la PC del cliente. Al activarlo se abre un túnel gratuito de
+# Cloudflare (sin cuenta, sin abrir puertos del router) que da una dirección
+# https://xxxx.trycloudflare.com. Todo lo que llega desde fuera de la PC (internet o la red
+# local) tiene que iniciar sesión con la contraseña de la app; la propia PC no.
+from fastapi import Request  # noqa: E402
+from fastapi.responses import RedirectResponse, HTMLResponse  # noqa: E402
+import html as _html_mod  # noqa: E402
+import platform as _platform  # noqa: E402
+import shutil as _shutil  # noqa: E402
+
+_REMOTE_COOKIE = "cr_sesion"
+_REMOTE_SESSION_DAYS = 30
+_REMOTE_MIN_PASSWORD = 8
+_remote_sessions: dict = {}            # token -> vence (epoch); se pierden al reiniciar
+_remote_state = {"proc": None, "url": "", "status": "off", "error": "", "progress": 0,
+                 "since": "", "starting": False}
+_remote_fail = {"count": 0, "until": 0.0}    # límite de intentos SOLO para entradas remotas
+_self_origin: dict = {}                # esquema y puerto de la app (se ven en peticiones locales)
+_sec_cache = {"t": -99.0, "has": False, "enabled": False}
+_LOOPBACK = {"127.0.0.1", "::1", "localhost", "testclient"}
+_PROXY_HEADERS = ("cf-connecting-ip", "cf-ray", "x-forwarded-for", "x-forwarded-host", "forwarded")
+_REMOTE_OPEN_PATHS = {"/acceso", "/api/remote/login", "/favicon.ico", "/logo.png"}
+_TUNNEL_URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+
+
+def _is_local_request(request) -> bool:
+    """La petición viene de la propia PC (ventana de la app), no del túnel ni de la red."""
+    client = request.client.host if request.client else ""
+    if client not in _LOOPBACK:
+        return False
+    if any(h in request.headers for h in _PROXY_HEADERS):
+        return False
+    host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]").lower()
+    return host in ("localhost", "127.0.0.1", "::1", "testserver", "")
+
+
+def _via_tunnel(request) -> bool:
+    return "cf-ray" in request.headers or "cf-connecting-ip" in request.headers
+
+
+async def _security_flags() -> dict:
+    now = time.monotonic()
+    if now - _sec_cache["t"] > 3:
+        doc = await db.app_settings.find_one({}, {"app_password_hash": 1, "remote_access_enabled": 1}) or {}
+        _sec_cache.update(t=now, has=bool(doc.get("app_password_hash")),
+                          enabled=bool(doc.get("remote_access_enabled")))
+    return _sec_cache
+
+
+def _tok_hash(tok: str) -> str:
+    return hashlib.sha256(tok.encode()).hexdigest()
+
+
+def _remote_reset_sessions():
+    """Cierra todas las sesiones del celular (al cambiar o quitar la contraseña)."""
+    _remote_sessions.clear()
+    _sec_cache["t"] = -99.0
+    asyncio.create_task(_db_sessions_clear())
+
+
+async def _db_sessions_clear():
+    try:
+        await db.remote_sessions.delete_many({})
+    except Exception:
+        pass
+
+
+async def _session_ok(request) -> bool:
+    """Sesiones en memoria + en la base de datos (así sobreviven a un reinicio del servidor,
+    p. ej. cuando el plan gratis de la nube lo duerme y lo despierta)."""
+    tok = request.cookies.get(_REMOTE_COOKIE) or ""
+    if not tok:
+        return False
+    exp = _remote_sessions.get(tok)
+    if not exp:
+        try:
+            doc = await db.remote_sessions.find_one({"_id": _tok_hash(tok)})
+        except Exception:
+            doc = None
+        exp = float(doc.get("exp", 0)) if doc else 0
+        if exp:
+            _remote_sessions[tok] = exp
+    if not exp:
+        return False
+    if exp < time.time():
+        _remote_sessions.pop(tok, None)
+        try:
+            await db.remote_sessions.delete_one({"_id": _tok_hash(tok)})
+        except Exception:
+            pass
+        return False
+    return True
+
+
+def _simple_page(title: str, body_html: str, status: int = 200) -> HTMLResponse:
+    return HTMLResponse(status_code=status, content=f"""<!doctype html><html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{_html_mod.escape(title)}</title><style>
+body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0f0f17;color:#e5e7eb;padding:16px;box-sizing:border-box}}
+.c{{max-width:380px;text-align:center}} h1{{font-size:20px;margin:0 0 10px}} p{{color:#9ca3af;line-height:1.5}}
+</style></head><body><div class="c"><h1>{_html_mod.escape(title)}</h1>{body_html}</div></body></html>""")
+
+
+@app.middleware("http")
+async def _remote_auth(request, call_next):
+    """Puerta de entrada para todo lo que no viene de la propia PC."""
+    if _is_local_request(request):
+        if not _self_origin:
+            srv = request.scope.get("server") or ("127.0.0.1", 8001)
+            _self_origin.update(scheme=request.url.scheme, port=int(srv[1]))
+        return await call_next(request)
+
+    flags = await _security_flags()
+    if _EN_NUBE and not flags["has"]:
+        return _simple_page("Falta la contraseña",
+                            "<p>Esta es la versión en la nube de Cinema Reservas. Para protegerla, "
+                            "ponle una contraseña a la app desde la computadora "
+                            "(Ajustes › Seguridad) y vuelve a abrir esta página.</p>", 503)
+    if not _EN_NUBE and _via_tunnel(request) and not (flags["has"] and flags["enabled"]):
+        return _simple_page("Acceso desactivado",
+                            "<p>El acceso desde el celular está apagado en este momento. "
+                            "Actívalo en la PC: Ajustes › Acceso desde el celular.</p>", 403)
+    if not flags["has"]:
+        return await call_next(request)        # red local sin contraseña: como siempre
+
+    # Otra página web (aunque sea otro túnel *.trycloudflare.com) no puede usar la sesión
+    origin = request.headers.get("origin")
+    if origin:
+        from urllib.parse import urlparse
+        if (urlparse(origin).netloc or "").lower() != (request.headers.get("host") or "").lower():
+            return JSONResponse({"detail": "Origen no permitido."}, status_code=403)
+
+    path = request.url.path
+    if path in _REMOTE_OPEN_PATHS or await _session_ok(request):
+        return await call_next(request)
+    if path.startswith("/api/"):
+        return JSONResponse({"detail": "Tu sesión terminó. Vuelve a entrar con la contraseña."}, status_code=401)
+    from urllib.parse import quote
+    nxt = path + (("?" + request.url.query) if request.url.query else "")
+    return RedirectResponse("/acceso?next=" + quote(nxt, safe=""), status_code=303)
+
+
+@app.get("/acceso", include_in_schema=False)
+async def remote_login_page():
+    doc = await db.app_settings.find_one({}, {"company_name": 1, "app_password_hint": 1}) or {}
+    company = _html_mod.escape(doc.get("company_name") or "Cinema Reservas")
+    hint = _html_mod.escape(doc.get("app_password_hint") or "")
+    hint_html = f'<p class="hint">Pista: {hint}</p>' if hint else ""
+    return HTMLResponse(headers={"Cache-Control": "no-store"}, content=f"""<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f0f17"><title>Entrar · {company}</title>
+<link rel="icon" href="/favicon.ico"><style>
+*{{box-sizing:border-box}}
+body{{margin:0;min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;
+padding:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+background:radial-gradient(circle at 50% 0%,#2a1f4d 0%,#0f0f17 60%);color:#f3f4f6}}
+.card{{width:100%;max-width:360px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+border-radius:20px;padding:28px 22px;backdrop-filter:blur(8px)}}
+.logo{{display:block;width:64px;height:64px;margin:0 auto 14px;border-radius:16px;object-fit:contain}}
+h1{{font-size:20px;text-align:center;margin:0 0 4px}} .sub{{text-align:center;color:#9ca3af;font-size:14px;margin:0 0 22px}}
+label{{display:block;font-size:13px;color:#cbd5e1;margin-bottom:6px}}
+.pw{{position:relative}}
+input{{width:100%;font-size:17px;padding:14px 48px 14px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.14);
+background:rgba(0,0,0,.35);color:#fff;outline:none}}
+input:focus{{border-color:#8b5cf6;box-shadow:0 0 0 3px rgba(139,92,246,.25)}}
+.eye{{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;color:#9ca3af;
+font-size:13px;padding:10px;cursor:pointer}}
+button.go{{width:100%;margin-top:16px;font-size:16px;font-weight:600;padding:14px;border:0;border-radius:12px;
+background:#7c3aed;color:#fff;cursor:pointer}} button.go:disabled{{opacity:.6}}
+.err{{min-height:20px;color:#fca5a5;font-size:14px;margin-top:12px;text-align:center}}
+.hint{{color:#9ca3af;font-size:13px;margin:10px 0 0}}
+</style></head><body><form class="card" id="f" autocomplete="on">
+<img class="logo" src="/logo.png" alt="" onerror="this.style.display='none'">
+<h1>{company}</h1><p class="sub">Entra con la contraseña de la app</p>
+<label for="p">Contraseña</label>
+<div class="pw"><input id="p" type="password" autocomplete="current-password" required autofocus>
+<button type="button" class="eye" id="eye">Ver</button></div>{hint_html}
+<button class="go" id="b" type="submit">Entrar</button><div class="err" id="e" role="alert"></div>
+</form><script>
+const f=document.getElementById('f'),p=document.getElementById('p'),b=document.getElementById('b'),e=document.getElementById('e');
+document.getElementById('eye').onclick=function(){{p.type=p.type==='password'?'text':'password';this.textContent=p.type==='password'?'Ver':'Ocultar'}};
+f.onsubmit=async(ev)=>{{ev.preventDefault();e.textContent='';b.disabled=true;b.textContent='Entrando…';
+try{{const r=await fetch('/api/remote/login',{{method:'POST',headers:{{'Content-Type':'application/json'}},
+body:JSON.stringify({{password:p.value}}),credentials:'same-origin'}});
+const d=await r.json().catch(()=>({{}}));
+if(r.ok){{try{{sessionStorage.setItem('cp_app_unlocked','true')}}catch(_){{}}
+let n=new URLSearchParams(location.search).get('next')||'/';if(!n.startsWith('/')||n.startsWith('//'))n='/';
+location.replace(n);return}}
+e.textContent=d.detail||'No se pudo entrar.';}}catch(_){{e.textContent='Sin conexión con la PC. ¿Está encendida y con la app abierta?'}}
+b.disabled=false;b.textContent='Entrar';p.select();}};
+</script></body></html>""")
+
+
+@api_router.post("/remote/login")
+async def remote_login(request: Request, payload: dict = Body(...)):
+    doc = await db.app_settings.find_one({}, {"app_password_hash": 1}) or {}
+    if not doc.get("app_password_hash"):
+        raise HTTPException(status_code=400, detail="La app no tiene contraseña.")
+    now = time.time()
+    if _remote_fail["until"] > now:
+        raise HTTPException(status_code=429,
+                            detail=f"Demasiados intentos. Espera {int((_remote_fail['until'] - now) / 60) + 1} min.")
+    ok = await asyncio.to_thread(_verify_app_password, payload.get("password") or "", doc["app_password_hash"])
+    if not ok:
+        _remote_fail["count"] += 1
+        if _remote_fail["count"] % 5 == 0:     # cada 5 fallos: 15 min de espera (desde internet)
+            _remote_fail["until"] = now + 15 * 60
+            raise HTTPException(status_code=429, detail="Demasiados intentos. Espera 15 min.")
+        raise HTTPException(status_code=401, detail="Contraseña incorrecta.")
+    _remote_fail.update(count=0, until=0.0)
+    for t, exp in list(_remote_sessions.items()):
+        if exp < now:
+            _remote_sessions.pop(t, None)
+    tok = secrets.token_urlsafe(32)
+    _remote_sessions[tok] = now + _REMOTE_SESSION_DAYS * 86400
+    try:
+        await db.remote_sessions.update_one({"_id": _tok_hash(tok)},
+                                            {"$set": {"exp": _remote_sessions[tok]}}, upsert=True)
+        await db.remote_sessions.delete_many({"exp": {"$lt": now}})
+    except Exception:
+        pass
+    resp = JSONResponse({"ok": True})
+    resp.set_cookie(_REMOTE_COOKIE, tok, max_age=_REMOTE_SESSION_DAYS * 86400, httponly=True,
+                    samesite="lax", secure=_via_tunnel(request) or _EN_NUBE or request.url.scheme == "https", path="/")
+    return resp
+
+
+@api_router.post("/remote/logout")
+async def remote_logout(request: Request):
+    tok = request.cookies.get(_REMOTE_COOKIE) or ""
+    _remote_sessions.pop(tok, None)
+    try:
+        await db.remote_sessions.delete_one({"_id": _tok_hash(tok)})
+    except Exception:
+        pass
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(_REMOTE_COOKIE, path="/")
+    return resp
+
+
+# ── El túnel (cloudflared) ───────────────────────────────────────────────────────────
+
+def _tools_dir() -> Path:
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "CinemaProductions"
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support" / "CinemaReservas"
+    else:
+        base = Path.home() / ".cinema_reservas"
+    d = base / "herramientas"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _cloudflared_path() -> Path:
+    return _tools_dir() / ("cloudflared.exe" if sys.platform == "win32" else "cloudflared")
+
+
+def _cloudflared_download_url() -> str:
+    base = "https://github.com/cloudflare/cloudflared/releases/latest/download/"
+    arm = _platform.machine().lower() in ("arm64", "aarch64")
+    if sys.platform == "win32":
+        return base + "cloudflared-windows-amd64.exe"      # en Windows ARM corre emulado
+    if sys.platform == "darwin":
+        return base + ("cloudflared-darwin-arm64.tgz" if arm else "cloudflared-darwin-amd64.tgz")
+    return base + ("cloudflared-linux-arm64" if arm else "cloudflared-linux-amd64")
+
+
+async def _ensure_cloudflared() -> Path:
+    """Descarga cloudflared (gratis, oficial de Cloudflare) la primera vez."""
+    exe = _cloudflared_path()
+    if exe.is_file() and exe.stat().st_size > 5_000_000:
+        return exe
+    import httpx
+    url = _cloudflared_download_url()
+    tmp = exe.with_name(exe.name + ".part")
+    _remote_state.update(status="downloading", progress=0, error="")
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=20), follow_redirects=True) as c:
+        async with c.stream("GET", url) as r:
+            r.raise_for_status()
+            total = int(r.headers.get("content-length") or 0)
+            got = 0
+            with open(tmp, "wb") as fh:
+                async for chunk in r.aiter_bytes(256 * 1024):
+                    fh.write(chunk)
+                    got += len(chunk)
+                    if total:
+                        _remote_state["progress"] = int(got * 100 / total)
+    if url.endswith(".tgz"):
+        import tarfile
+
+        def _extract():
+            with tarfile.open(tmp) as tf:
+                m = next(x for x in tf.getmembers() if x.isfile() and x.name.rsplit("/", 1)[-1] == "cloudflared")
+                with tf.extractfile(m) as src, open(exe, "wb") as dst:
+                    _shutil.copyfileobj(src, dst)
+        await asyncio.to_thread(_extract)
+        tmp.unlink(missing_ok=True)
+    else:
+        os.replace(tmp, exe)
+    if sys.platform != "win32":
+        exe.chmod(0o755)
+    if exe.stat().st_size < 5_000_000 or (sys.platform == "win32" and exe.read_bytes()[:2] != b"MZ"):
+        exe.unlink(missing_ok=True)
+        raise RuntimeError("la descarga de cloudflared llegó incompleta")
+    return exe
+
+
+def _tunnel_pidfile() -> Path:
+    return _tools_dir() / "tunel.pid"
+
+
+def _kill_stale_tunnel():
+    """Si la app se cerró de golpe, el túnel anterior puede seguir vivo: se cierra."""
+    pf = _tunnel_pidfile()
+    try:
+        pid = int(pf.read_text().strip())
+    except Exception:
+        return
+    try:
+        if sys.platform == "win32":
+            out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                                 capture_output=True, text=True, creationflags=0x08000000).stdout
+            if "cloudflared" in out.lower():
+                subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True,
+                               creationflags=0x08000000)
+        else:
+            out = subprocess.run(["ps", "-p", str(pid), "-o", "comm="], capture_output=True, text=True).stdout
+            if "cloudflared" in out:
+                os.kill(pid, 15)
+    except Exception:
+        pass
+    pf.unlink(missing_ok=True)
+
+
+def _tunnel_running() -> bool:
+    p = _remote_state.get("proc")
+    return bool(p and p.poll() is None)
+
+
+def _stop_tunnel():
+    p = _remote_state.get("proc")
+    _remote_state["proc"] = None            # primero: así el lector no lo toma como una caída
+    if p and p.poll() is None:
+        try:
+            p.terminate()
+            p.wait(timeout=5)
+        except Exception:
+            try:
+                p.kill()
+            except Exception:
+                pass
+    _remote_state.update(proc=None, url="", status="off", error="", progress=0, since="")
+    _tunnel_pidfile().unlink(missing_ok=True)
+
+
+async def _start_tunnel():
+    if _remote_state["starting"] or _tunnel_running():
+        return
+    _remote_state["starting"] = True
+    try:
+        exe = await _ensure_cloudflared()
+        await asyncio.to_thread(_kill_stale_tunnel)
+        scheme = _self_origin.get("scheme") or "http"
+        port = _self_origin.get("port") or 8001
+        args = [str(exe), "tunnel", "--no-autoupdate", "--url", f"{scheme}://localhost:{port}"]
+        if scheme == "https":
+            args.append("--no-tls-verify")      # el certificado de la app es propio (autofirmado)
+        kw = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
+        proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                stdin=subprocess.DEVNULL, **kw)
+        _remote_state.update(proc=proc, url="", status="starting", error="", progress=100)
+        try:
+            _tunnel_pidfile().write_text(str(proc.pid))
+        except Exception:
+            pass
+        loop = asyncio.get_running_loop()
+        tail: list = []
+
+        def _reader():
+            for raw in proc.stderr:
+                line = raw.decode("utf-8", "replace").strip()
+                tail.append(line)
+                del tail[:-15]
+                m = _TUNNEL_URL_RE.search(line)
+                if m and not _remote_state["url"]:
+                    loop.call_soon_threadsafe(asyncio.create_task, _tunnel_ready(m.group(0)))
+            if _remote_state.get("proc") is proc:
+                low = " ".join(tail).lower()
+                if "429" in low or "too many" in low:
+                    err = "Cloudflare pidió esperar unos minutos antes de dar otra dirección"
+                elif "dial tcp" in low or "no such host" in low or "network" in low:
+                    err = "sin conexión a internet"
+                else:
+                    err = "el túnel se cerró (" + (tail[-1][-120:] if tail else "sin detalle") + ")"
+                fails = _remote_state.get("fails", 0) + 1
+                _remote_state.update(status="error", url="", error=err, fails=fails,
+                                     next_try=time.monotonic() + min(300, 10 * 2 ** min(fails, 5)))
+        threading.Thread(target=_reader, daemon=True).start()
+    except Exception as e:
+        fails = _remote_state.get("fails", 0) + 1
+        _remote_state.update(status="error", error=_friendly_tunnel_error(e), fails=fails,
+                             next_try=time.monotonic() + min(300, 10 * 2 ** min(fails, 5)))
+    finally:
+        _remote_state["starting"] = False
+
+
+def _friendly_tunnel_error(e: Exception) -> str:
+    import httpx
+    if isinstance(e, (httpx.ConnectError, httpx.TimeoutException)):
+        return "sin conexión a internet"
+    if isinstance(e, httpx.HTTPStatusError):
+        return f"no se pudo descargar el programa del túnel (error {e.response.status_code})"
+    return re.sub(r"https?://\S+", "", str(e))[:160] or "error desconocido"
+
+
+async def _tunnel_ready(url: str):
+    _remote_state.update(url=url, status="on", error="", fails=0, next_try=0, since=datetime.now(timezone.utc).isoformat())
+    logger.warning("Acceso desde el celular listo: %s", url)
+    try:
+        settings = await db.app_settings.find_one({}, {"_id": 0}) or {}
+        if settings.get("remote_notify", True) and settings.get("remote_last_url") != url:
+            await db.app_settings.update_one({}, {"$set": {"remote_last_url": url}}, upsert=True)
+            chans = _remote_channels(settings)
+            if chans:
+                await _send_remote(settings, chans, "Acceso desde el celular",
+                                   ["Nueva dirección para abrir Cinema Reservas desde tu celular:", url,
+                                    "Entra con la contraseña de la app."],
+                                   subject="Tu nueva dirección de Cinema Reservas", icon="📱")
+    except Exception as e:
+        logger.warning("No se pudo avisar la dirección del celular: %s", e)
+
+
+async def _remote_watchdog():
+    """Arranca el túnel al abrir la app (si está activado) y lo levanta otra vez si se cae."""
+    waited = 0
+    while True:
+        try:
+            flags = await _security_flags()
+            want = flags["has"] and flags["enabled"]
+            if not want:
+                if _tunnel_running():
+                    await asyncio.to_thread(_stop_tunnel)
+            elif not _tunnel_running() and not _remote_state["starting"]:
+                if not _self_origin and waited < 30:
+                    waited += 5                 # se espera a que la ventana de la app diga su puerto
+                elif time.monotonic() >= _remote_state.get("next_try", 0):
+                    if not _self_origin:
+                        _self_origin.update(scheme="https" if globals().get("_ssl_cert_file") else "http",
+                                            port=8001)
+                    await _start_tunnel()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.warning("Vigilante del túnel: %s", e)
+        await asyncio.sleep(5)
+
+
+@api_router.get("/remote/status")
+async def remote_status(request: Request):
+    doc = await db.app_settings.find_one({}, {"_id": 0}) or {}
+    return {
+        "enabled": bool(doc.get("remote_access_enabled")),
+        "has_password": bool(doc.get("app_password_hash")),
+        "status": _remote_state["status"] if (doc.get("remote_access_enabled") or _tunnel_running()) else "off",
+        "url": _remote_state["url"],
+        "error": _remote_state["error"],
+        "progress": _remote_state["progress"],
+        "since": _remote_state["since"],
+        "notify": doc.get("remote_notify", True),
+        "channels": [_CHANNEL_NAMES[c] for c in _remote_channels(doc)],
+        "sessions": sum(1 for e in _remote_sessions.values() if e > time.time()),
+        "is_local": _is_local_request(request),
+        "min_password": _REMOTE_MIN_PASSWORD,
+        "cloud": _EN_NUBE,
+    }
+
+
+@api_router.post("/remote/enable")
+async def remote_enable(request: Request, payload: dict = Body(...)):
+    enabled = bool(payload.get("enabled"))
+    if _EN_NUBE:
+        raise HTTPException(status_code=400, detail="La versión en la nube ya se abre desde cualquier lugar.")
+    if enabled:
+        doc = await db.app_settings.find_one({}, {"app_password_hash": 1}) or {}
+        if not doc.get("app_password_hash"):
+            raise HTTPException(status_code=400,
+                                detail="Primero ponle contraseña a la app (Ajustes › Seguridad).")
+        pw = payload.get("password") or ""
+        if not await asyncio.to_thread(_verify_app_password, pw, doc["app_password_hash"]):
+            raise HTTPException(status_code=401, detail="La contraseña no es correcta.")
+        if len(pw) < _REMOTE_MIN_PASSWORD:
+            raise HTTPException(status_code=400, detail=(
+                f"Para abrir la app por internet la contraseña debe tener al menos {_REMOTE_MIN_PASSWORD} "
+                "caracteres. Cámbiala en Ajustes › Seguridad y vuelve a intentarlo."))
+    await db.app_settings.update_one({}, {"$set": {"remote_access_enabled": enabled}}, upsert=True)
+    if _using_embedded:
+        asyncio.create_task(_save_embedded_data())
+    _sec_cache["t"] = -99.0
+    if enabled:
+        _remote_state.update(fails=0, next_try=0)
+        asyncio.create_task(_start_tunnel())
+    else:
+        await asyncio.to_thread(_stop_tunnel)
+        _remote_reset_sessions()
+    return {"ok": True}
+
+
+@api_router.put("/remote/notify")
+async def remote_set_notify(payload: dict = Body(...)):
+    await db.app_settings.update_one({}, {"$set": {"remote_notify": bool(payload.get("notify"))}}, upsert=True)
+    if _using_embedded:
+        asyncio.create_task(_save_embedded_data())
+    return {"ok": True}
+
+
+@api_router.post("/remote/send")
+async def remote_send_link():
+    if not _remote_state["url"]:
+        raise HTTPException(status_code=400, detail="El acceso todavía no está listo.")
+    settings = await db.app_settings.find_one({}, {"_id": 0}) or {}
+    chans = _remote_channels(settings)
+    if not chans:
+        raise HTTPException(status_code=400, detail=(
+            "No hay canales de aviso configurados. Configura Telegram, ntfy o correo en Ajustes › Recordatorios."))
+    res = await _send_remote(settings, chans, "Acceso desde el celular",
+                             ["Abre Cinema Reservas desde tu celular:", _remote_state["url"],
+                              "Entra con la contraseña de la app."],
+                             subject="Tu dirección de Cinema Reservas", icon="📱")
+    return {"results": {_CHANNEL_NAMES.get(k, k): v for k, v in res.items()}}
+
+
+@api_router.post("/remote/logout-all")
+async def remote_logout_all():
+    n = len(_remote_sessions)
+    _remote_sessions.clear()
+    try:
+        n = max(n, (await db.remote_sessions.delete_many({})).deleted_count)
+    except Exception:
+        pass
+    return {"closed": n}
+
+
+@api_router.post("/remote/restart")
+async def remote_restart():
+    """Pide una dirección nueva (la anterior deja de funcionar)."""
+    await asyncio.to_thread(_stop_tunnel)
+    asyncio.create_task(_start_tunnel())
+    return {"ok": True}
+
+
+import atexit as _atexit_remote  # noqa: E402
+_atexit_remote.register(_stop_tunnel)
+
+
 # ─── App config ───────────────────────────────────────────
 
 app.include_router(api_router)

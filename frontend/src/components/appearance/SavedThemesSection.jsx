@@ -327,7 +327,7 @@ export function SavedThemesSection() {
               onKeyDown={e => { if (e.key === "Enter") handleSave(); }}
               placeholder={es ? "Nombre del tema (ej: Mi estilo oscuro)" : "Theme name (e.g. My dark style)"}
               data-testid="theme-name-input"
-              className="flex-1 px-4 py-2.5 text-sm glass rounded-2xl border-white/50 bg-transparent focus:outline-none focus:ring-2 focus:ring-[var(--t-from)]/30 text-slate-700 font-semibold placeholder-slate-400"
+              className="flex-1 min-w-0 px-4 py-2.5 text-sm glass rounded-2xl border-white/50 bg-transparent focus:outline-none focus:ring-2 focus:ring-[var(--t-from)]/30 text-slate-700 font-semibold placeholder-slate-400"
             />
             <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
               onClick={handleSave} disabled={saving}

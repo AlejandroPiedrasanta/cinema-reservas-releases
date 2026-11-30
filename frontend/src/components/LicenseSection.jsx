@@ -47,7 +47,7 @@ export default function LicenseSection() {
   const Row = ({ icon: Icon, label, value, testId }) => (
     <div className="flex items-start gap-3 py-2.5">
       <Icon size={15} className="text-slate-400 mt-0.5 shrink-0" />
-      <span className="text-xs text-slate-500 w-40 shrink-0">{label}</span>
+      <span className="text-xs text-slate-500 w-24 sm:w-40 shrink-0">{label}</span>
       <span className="text-sm font-semibold text-slate-800 min-w-0 break-words" data-testid={testId}>{value}</span>
     </div>
   );

@@ -97,10 +97,10 @@ export default function BackupsSimple({ onShowAdvanced }) {
   return (
     <div className="space-y-6" data-testid="db-simple">
       {/* ── Tus datos ── */}
-      <div className="rounded-[28px] border border-slate-200/70 bg-white p-6">
-        <div className="flex items-center gap-2 mb-4">
+      <div className="rounded-[28px] border border-slate-200/70 bg-white p-4 sm:p-6">
+        <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mb-4">
           <ShieldCheck size={16} className="text-emerald-600" />
-          <p className="text-sm font-black text-slate-900" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>Tus datos</p>
+          <p className="text-sm font-black text-slate-900 whitespace-nowrap" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>Tus datos</p>
           <span className="text-[11px] text-slate-500">· se guardan solos al momento en este equipo</span>
         </div>
         <div className="grid grid-cols-3 gap-3">

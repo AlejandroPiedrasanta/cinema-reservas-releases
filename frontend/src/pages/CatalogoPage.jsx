@@ -2297,7 +2297,7 @@ export default function CatalogoPage() {
   const FILTER_CHIPS = [];
 
   return (
-    <div className="px-6 py-8 max-w-7xl mx-auto" data-testid="catalogo-page">
+    <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto" data-testid="catalogo-page">
       <PageHeader
         icon={LayoutGrid}
         title="Catálogo"

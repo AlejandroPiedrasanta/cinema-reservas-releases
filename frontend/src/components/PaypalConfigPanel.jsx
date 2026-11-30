@@ -184,7 +184,7 @@ export default function PaypalConfigPanel({ password }) {
               onChange={(e) => setForm(f => ({ ...f, client_id: e.target.value }))}
               placeholder="AXX...xxx (empieza con A)"
               data-testid="paypal-client-id-input"
-              className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+              className="flex-1 min-w-0 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-300"
             />
             <button
               type="button" onClick={() => handlePaste("client_id")}

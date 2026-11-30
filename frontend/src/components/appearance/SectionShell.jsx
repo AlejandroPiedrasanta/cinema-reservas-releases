@@ -102,10 +102,10 @@ export function Section({ icon: Icon, title, desc, children, badge, isNew, keywo
           onClick={() => setOpen(o => !o)}
           onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(o => !o); } }}
           data-testid={`section-toggle-${slug}`}
-          className="relative w-full flex items-center justify-between gap-4 px-6 py-6 cursor-pointer select-none z-10"
+          className="relative w-full flex items-center justify-between gap-3 sm:gap-4 px-4 py-4 sm:px-6 sm:py-6 cursor-pointer select-none z-10"
           style={{ transform: "translateZ(30px)" }}
         >
-          <div className="flex items-center gap-4 min-w-0 flex-1">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
             {/* Icono flotante con órbita */}
             <div className="relative flex-shrink-0">
               {/* halo de color (quieto; antes giraba sin parar) */}
@@ -119,7 +119,7 @@ export function Section({ icon: Icon, title, desc, children, badge, isNew, keywo
               />
               <motion.div
                 whileHover={{ scale: 1.04 }}
-                className="relative w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg"
+                className="relative w-11 h-11 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shadow-lg"
                 style={{
                   background: `linear-gradient(135deg, ${palette.accent}, ${palette.text})`,
                   boxShadow: `0 10px 25px -8px ${palette.accent}70`,
@@ -146,6 +146,8 @@ export function Section({ icon: Icon, title, desc, children, badge, isNew, keywo
                     NUEVO
                   </span>
                 )}
+                {/* en el celular el distintivo va junto al título (a la derecha no cabe) */}
+                {badge && <div className="sm:hidden" onClick={e => e.stopPropagation()}>{badge}</div>}
               </div>
               <p className="text-xs md:text-sm font-semibold mt-1 opacity-70" style={{ color: palette.text }}>
                 {desc}
@@ -155,11 +157,11 @@ export function Section({ icon: Icon, title, desc, children, badge, isNew, keywo
 
           {/* Badge + chevron */}
           <div className="flex items-center gap-3 shrink-0" style={{ transform: "translateZ(20px)" }}>
-            {badge && <div onClick={e => e.stopPropagation()}>{badge}</div>}
+            {badge && <div className="hidden sm:block" onClick={e => e.stopPropagation()}>{badge}</div>}
             <motion.div
               animate={{ rotate: isOpen ? 180 : 0 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
-              className="w-10 h-10 rounded-2xl flex items-center justify-center shadow-md"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl flex items-center justify-center shadow-md"
               style={{
                 background: "rgba(255,255,255,0.85)",
                 border: `1.5px solid ${palette.accent}40`,
@@ -183,9 +185,9 @@ export function Section({ icon: Icon, title, desc, children, badge, isNew, keywo
               className="overflow-hidden relative z-10"
             >
               <div
-                className="mx-3 mb-3 rounded-[1.5rem] bg-white/85 border border-white/70 shadow-inner"
+                className="mx-2 sm:mx-3 mb-2 sm:mb-3 rounded-[1.5rem] bg-white/85 border border-white/70 shadow-inner"
               >
-                <div className="px-5 py-5">{children}</div>
+                <div className="px-4 py-4 sm:px-5 sm:py-5">{children}</div>
               </div>
             </motion.div>
           )}

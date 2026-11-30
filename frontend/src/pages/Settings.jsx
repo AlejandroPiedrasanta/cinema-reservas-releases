@@ -16,6 +16,7 @@ import { celebrateUpdate } from "@/lib/celebrations";
 import { Section, SectionSearchBar } from "@/components/appearance/SectionShell";
 import { SectionSearchContext } from "@/lib/sectionSearch";
 import { SecuritySection } from "@/components/SecuritySection";
+import RemoteAccessSection from "@/components/RemoteAccessSection";
 import LicenseSection from "@/components/LicenseSection";
 import IncidentsPanel from "@/components/IncidentsPanel";
 
@@ -716,7 +717,7 @@ export default function Settings() {
   ];
 
   return (
-    <div className="px-6 py-8 max-w-7xl mx-auto">
+    <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto">
      <div className="w-full">
       <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="mb-8">
         <div className="flex items-center gap-3">
@@ -725,7 +726,7 @@ export default function Settings() {
           >
             <Cog size={22} className="text-white" strokeWidth={2} />
           </div>
-          <h1 className="text-5xl font-black gradient-text tracking-tight" style={{ fontFamily: 'Cabinet Grotesk, sans-serif' }}>{s.title}</h1>
+          <h1 className="text-[clamp(1.85rem,9vw,3rem)] font-black gradient-text tracking-tight break-words min-w-0" style={{ fontFamily: 'Cabinet Grotesk, sans-serif' }}>{s.title}</h1>
         </div>
         <p className="text-sm text-slate-500 font-medium mt-1.5">{s.subtitle}</p>
       </motion.div>
@@ -869,7 +870,7 @@ export default function Settings() {
                   value={notif.timezone || "America/Guatemala"}
                   onChange={e => { setNotif(p => ({ ...p, timezone: e.target.value })); setTimezoneMsg(null); }}
                   data-testid="timezone-select"
-                  className="flex-1 bg-white/70 border border-white/80 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+                  className="flex-1 min-w-0 bg-white/70 border border-white/80 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-300">
                   <optgroup label="América">
                     <option value="America/Guatemala">Guatemala (UTC-6)</option>
                     <option value="America/Mexico_City">México CDMX (UTC-6)</option>
@@ -945,6 +946,8 @@ export default function Settings() {
         <LicenseSection />
 
         <SecuritySection />
+
+        <RemoteAccessSection />
 
         <Section icon={Bell} title={s.notifTitle} desc={s.notifDesc}
           badge={
@@ -1253,7 +1256,7 @@ export default function Settings() {
                                   onChange={e => setNotif(p => ({ ...p, resend_api_key: e.target.value }))}
                                   placeholder="re_xxxxxxxxxxxxxxx"
                                   data-testid="notif-resend-key-input"
-                                  className="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-300" />
+                                  className="flex-1 min-w-0 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-300" />
                                 <button type="button" onClick={() => pasteInto("resend_api_key")}
                                   data-testid="resend-key-paste"
                                   title="Pegar" className="px-2 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-300">
@@ -1394,7 +1397,7 @@ export default function Settings() {
                                   onChange={e => setNotif(p => ({ ...p, telegram_bot_token: e.target.value }))}
                                   placeholder="1234567890:AAF..."
                                   data-testid="telegram-token-input"
-                                  className="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-300" />
+                                  className="flex-1 min-w-0 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-300" />
                                 <button type="button" onClick={() => pasteInto("telegram_bot_token")}
                                   data-testid="telegram-token-paste"
                                   title="Pegar" className="px-2 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-sky-600 hover:border-sky-300">
@@ -1409,7 +1412,7 @@ export default function Settings() {
                                   onChange={e => setNotif(p => ({ ...p, telegram_chat_id: e.target.value }))}
                                   placeholder="123456789"
                                   data-testid="telegram-chatid-input"
-                                  className="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-300" />
+                                  className="flex-1 min-w-0 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-300" />
                                 <button type="button" onClick={() => pasteInto("telegram_chat_id")}
                                   data-testid="telegram-chatid-paste"
                                   title="Pegar" className="px-2 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-sky-600 hover:border-sky-300">
@@ -1446,7 +1449,7 @@ export default function Settings() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          <p className="text-sm font-black text-slate-800 truncate">Tu celular <span className="text-[10px] font-bold text-slate-400">app ntfy</span></p>
+                          <p className="text-sm font-black text-slate-800">Tu celular <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap">app ntfy</span></p>
                           <span className={`text-[9px] font-black px-2 py-0.5 rounded-full ${active ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>
                             {active ? "ACTIVO" : "OFF"}
                           </span>
@@ -1491,7 +1494,7 @@ export default function Settings() {
                                   onChange={e => setNotif(p => ({ ...p, ntfy_topic: e.target.value }))}
                                   placeholder="cinema-alex-2026"
                                   data-testid="ntfy-topic-input"
-                                  className="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-300" />
+                                  className="flex-1 min-w-0 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-300" />
                                 <button type="button" onClick={() => pasteInto("ntfy_topic")}
                                   data-testid="ntfy-topic-paste"
                                   title="Pegar" className="px-2 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-orange-600 hover:border-orange-300">

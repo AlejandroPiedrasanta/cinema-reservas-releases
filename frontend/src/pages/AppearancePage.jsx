@@ -222,7 +222,7 @@ export default function AppearancePage() {
 
 
   return (
-    <div className="px-6 py-8 max-w-7xl mx-auto">
+    <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto">
       {/* HERO — Card Panel Style */}
       <motion.div
         initial={{ opacity: 0, y: -10 }}
@@ -354,14 +354,14 @@ export default function AppearancePage() {
 
             <div>
               <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3">{es ? "Color de Acento" : "Accent Color"}</p>
-              <div className="grid grid-cols-6 gap-3">
+              <div className="grid grid-cols-6 gap-1 sm:gap-3">
                 {Object.values(THEMES).map(t => (
                   <motion.button key={t.id} whileHover={{ scale: 1.14, y: -2 }} whileTap={{ scale: 0.9 }}
                     onClick={() => changeTheme(t.id)} data-testid={`theme-${t.id}`} title={t.name}
                     className="flex flex-col items-center gap-2">
-                    <div className="w-11 h-11 rounded-full transition-all duration-300"
+                    <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full transition-all duration-300"
                       style={{ background: `linear-gradient(135deg, ${t.from}, ${t.to})`, boxShadow: theme === t.id ? `0 0 0 3px white, 0 0 0 5px ${t.from}, 0 8px 20px ${t.shadow}` : `0 4px 12px ${t.shadow}`, transform: theme === t.id ? "scale(1.15)" : "scale(1)" }} />
-                    <span className="text-[10px] font-bold text-slate-500">{t.name}</span>
+                    <span className="text-[9px] sm:text-[10px] font-bold text-slate-500 truncate max-w-full">{t.name}</span>
                   </motion.button>
                 ))}
               </div>
@@ -371,10 +371,10 @@ export default function AppearancePage() {
 
             <div>
               <p className="text-xs font-black text-slate-600 mb-2">{es ? "Color hex personalizado" : "Custom Hex Color"}</p>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 sm:gap-3">
                 <input type="color" value={accentColorInput || "#6366f1"} onChange={e => setAccentColorInput(e.target.value)} className="w-10 h-10 rounded-xl cursor-pointer border-2 border-slate-200/60 bg-transparent" />
-                <input type="text" value={accentColorInput} onChange={e => setAccentColorInput(e.target.value)} placeholder="#6366f1" maxLength={7} className="flex-1 bg-white/60 border border-slate-200/80 rounded-xl px-3 py-2 text-sm font-mono text-slate-800 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
-                <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} onClick={() => { changeCustomAccent(accentColorInput); toast({ title: "Color aplicado ✓" }); }} data-testid="custom-accent-apply" className="px-4 py-2 rounded-xl btn-primary text-white text-xs font-bold">{es ? "Aplicar" : "Apply"}</motion.button>
+                <input type="text" value={accentColorInput} onChange={e => setAccentColorInput(e.target.value)} placeholder="#6366f1" maxLength={7} className="flex-1 min-w-0 w-full bg-white/60 border border-slate-200/80 rounded-xl px-3 py-2 text-sm font-mono text-slate-800 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+                <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} onClick={() => { changeCustomAccent(accentColorInput); toast({ title: "Color aplicado ✓" }); }} data-testid="custom-accent-apply" className="shrink-0 px-4 py-2 rounded-xl btn-primary text-white text-xs font-bold">{es ? "Aplicar" : "Apply"}</motion.button>
                 {customAccent && <button onClick={() => { changeCustomAccent(""); setAccentColorInput(""); toast({ title: "Color restablecido" }); }} className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors">Reset</button>}
               </div>
             </div>

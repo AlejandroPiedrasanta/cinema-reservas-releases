@@ -5,6 +5,9 @@
 $ErrorActionPreference = "Stop"
 $front = Resolve-Path "$PSScriptRoot\..\frontend"
 $dest = Join-Path (Resolve-Path "$PSScriptRoot\..\app_servidor") "build"
+# Node portatil de modo_desarrollo\_node (si no hay Node instalado en el sistema)
+$nodeDir = Get-ChildItem "$PSScriptRoot\_node" -Directory -Filter "node-v*" -ErrorAction SilentlyContinue | Select-Object -Last 1
+if ($nodeDir -and -not (Get-Command npx -ErrorAction SilentlyContinue)) { $env:PATH = "$($nodeDir.FullName);$env:PATH" }
 Push-Location $front
 try {
     if (-not (Test-Path "node_modules")) { npx --yes yarn@1.22.22 install --frozen-lockfile }

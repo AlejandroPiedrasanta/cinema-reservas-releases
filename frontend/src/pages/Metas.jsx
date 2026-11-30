@@ -1532,7 +1532,7 @@ export default function Metas() {
   const currentMonth = (year === nowDate.getFullYear()) ? (nowDate.getMonth() + 1) : (year < nowDate.getFullYear() ? 13 : 0);
 
   return (
-    <div className="px-6 py-8 max-w-7xl mx-auto" data-testid="metas-page">
+    <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto" data-testid="metas-page">
       {/* Header */}
       <PageHeader
         icon={Target}

@@ -313,13 +313,13 @@ export default function UpdatesPage() {
   // App instalada (con licencia): pantalla simple — estado, un botón y novedades
   if (!cfgLoaded || managed) {
     return (
-      <div className="px-6 py-8 max-w-7xl mx-auto">
+      <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto">
         <div className="mb-7 flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl btn-primary flex items-center justify-center shadow-lg flex-shrink-0">
             <Package size={22} className="text-white" strokeWidth={2} />
           </div>
           <div>
-            <h1 className="text-5xl font-black gradient-text tracking-tight" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>
+            <h1 className="text-[clamp(1.85rem,9vw,3rem)] font-black gradient-text tracking-tight break-words min-w-0" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>
               {language === "en" ? "Updates" : "Actualizaciones"}
             </h1>
             <p className="text-sm text-slate-500 font-medium mt-1">{language === "en" ? "Keep Cinema Reservas up to date · your data is kept" : "Mantén Cinema Reservas al día · tus datos se conservan"}</p>
@@ -333,7 +333,7 @@ export default function UpdatesPage() {
   }
 
   return (
-    <div className="px-6 py-8 max-w-7xl mx-auto">
+    <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto">
       {/* Header */}
       <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="mb-8">
         <div className="flex items-center gap-3">
@@ -342,7 +342,7 @@ export default function UpdatesPage() {
           >
             <Package size={22} className="text-white" strokeWidth={2} />
           </div>
-          <h1 className="text-5xl font-black gradient-text tracking-tight" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>
+          <h1 className="text-[clamp(1.85rem,9vw,3rem)] font-black gradient-text tracking-tight break-words min-w-0" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>
             Actualizaciones
           </h1>
         </div>
@@ -353,18 +353,18 @@ export default function UpdatesPage() {
 
       {/* Stats */}
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05, duration: 0.25 }}
-        className="grid grid-cols-3 gap-4 mb-6">
+        className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
         {[
           { label: managed ? "Versión instalada" : "Versión activa", value: managed && ghConfig?.local_version ? `v${ghConfig.local_version}` : latest ? `v${latest.version}` : "—", icon: Star, color: "bg-emerald-100 text-emerald-600" },
           { label: managed ? "Versiones publicadas" : "Total versiones", value: history.filter(h => !managed || h.created_at).length, icon: Package, color: "bg-indigo-100 text-indigo-600" },
           { label: managed ? `Última versión${newestPublished ? ` (v${newestPublished.version})` : ""}` : "Última subida", value: newestPublished?.created_at ? formatDate(newestPublished.created_at) : "—", icon: Clock, color: "bg-amber-100 text-amber-600" },
         ].map(({ label, value, icon: Icon, color }) => (
-          <div key={label} className="glass rounded-3xl p-5 flex items-center gap-4">
+          <div key={label} className="glass rounded-3xl p-4 sm:p-5 flex items-center gap-4 min-w-0">
             <div className={`w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 ${color}`}>
               <Icon size={18} strokeWidth={1.8} />
             </div>
-            <div>
-              <p className="text-xl font-black text-slate-900" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>{value}</p>
+            <div className="min-w-0">
+              <p className="text-xl font-black text-slate-900 truncate" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>{value}</p>
               <p className="text-xs text-slate-400 font-medium">{label}</p>
             </div>
           </div>
@@ -582,11 +582,11 @@ export default function UpdatesPage() {
           <div className="divide-y divide-white/20">
             {(showAllHistory ? history : history.slice(0, 5)).map((v, idx) => (
               <motion.div key={v.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(idx, 6) * 0.04, duration: 0.2 }}
-                className="flex items-center gap-4 px-6 py-4 hover:bg-white/20 transition-colors"
+                className="flex items-center gap-2 sm:gap-4 px-4 sm:px-6 py-4 hover:bg-white/20 transition-colors"
                 data-testid={`update-row-${v.id}`}>
 
                 {/* Version */}
-                <div className="flex items-center gap-2 w-32 flex-shrink-0">
+                <div className="flex items-center gap-2 sm:w-32 flex-shrink-0">
                   <span className="text-base font-black text-slate-900" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>v{v.version}</span>
                   {v.is_latest && (
                     <span className="flex items-center gap-1 text-[9px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">

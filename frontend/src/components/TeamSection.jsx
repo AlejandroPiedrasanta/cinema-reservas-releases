@@ -140,7 +140,7 @@ function SocioPicker({ socios, value, onChange, disabled }) {
                   value={q}
                   onChange={e => setQ(e.target.value)}
                   placeholder="Buscar por nombre o rol…"
-                  className="flex-1 bg-transparent text-sm text-slate-700 placeholder-slate-400 focus:outline-none"
+                  className="flex-1 min-w-0 bg-transparent text-sm text-slate-700 placeholder-slate-400 focus:outline-none"
                 />
               </div>
               <div className="max-h-64 overflow-y-auto py-1.5">

@@ -499,7 +499,7 @@ export default function PartnerDebtBanner({
                       <div className="flex items-stretch">
                         <button
                           onClick={() => { setJumpTo({ id: d.socio_id }); setExpandedSocioId(isExpanded ? null : d.socio_id); }}
-                          className="flex-1 flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-white/[0.10] transition-colors"
+                          className="flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-white/[0.10] transition-colors"
                           data-testid={`banner-debt-row-toggle-${d.socio_id}`}
                         >
                           <div className="flex items-center gap-2 min-w-0">

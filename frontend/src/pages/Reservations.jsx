@@ -123,7 +123,7 @@ export default function Reservations({ embedded = false }) {
   };
 
   return (
-    <div className={embedded ? "" : "px-6 py-8 max-w-7xl mx-auto"}>
+    <div className={embedded ? "" : "px-4 sm:px-6 py-6 sm:py-8 max-w-7xl mx-auto"}>
       {!embedded && (
       <PageHeader
         icon={CalendarCheck}
@@ -360,13 +360,13 @@ export default function Reservations({ embedded = false }) {
                       style={{ background: `linear-gradient(90deg, ${cfg.fg}12, transparent 60%)` }}
                     ></div>
 
-                    <div className="glass rounded-3xl border-white/50 shadow-sm group-hover:shadow-xl group-hover:border-white/80 transition-all duration-300 px-5 py-4 pl-6">
-                      <div className="flex items-center gap-4">
+                    <div className="glass rounded-3xl border-white/50 shadow-sm group-hover:shadow-xl group-hover:border-white/80 transition-all duration-300 px-4 sm:px-5 py-4 pl-5 sm:pl-6">
+                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 sm:gap-4">
                         {/* Avatar/Icono principal */}
                         <motion.div
                           whileHover={{ rotate: [0, -6, 6, 0], scale: 1.08 }}
                           transition={{ duration: 0.4 }}
-                          className="relative w-14 h-14 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-sm"
+                          className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-sm"
                           style={{ background: `linear-gradient(135deg, ${cfg.fg}22, ${cfg.fg}10)` }}
                         >
                           {swapNameEventType ? (
@@ -402,6 +402,7 @@ export default function Reservations({ embedded = false }) {
                               <EvIcon size={12} style={{ color: cfg.fg }} strokeWidth={2} />
                               {swapNameEventType ? r.client_name : getEventTypeName(r.event_type)}
                             </span>
+                            <span className="sm:hidden font-bold text-slate-700">{formatDate(r.event_date)}</span>
                             {r.client_phone && (
                               <>
                                 <span className="text-slate-300">·</span>
@@ -444,7 +445,7 @@ export default function Reservations({ embedded = false }) {
                         </div>
 
                         {/* Acciones */}
-                        <div className="flex items-center gap-1 flex-shrink-0" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1 flex-shrink-0 basis-full sm:basis-auto -mt-1 sm:mt-0" onClick={e => e.stopPropagation()}>
                           <motion.button
                             whileHover={{ scale: 1.15, rotate: -5 }}
                             whileTap={{ scale: 0.9 }}

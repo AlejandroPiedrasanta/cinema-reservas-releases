@@ -1,0 +1,38 @@
+# Respaldo automático de Cinema Reservas (MongoDB Atlas) en tu NAS UGREEN.
+# Cada noche copia TODOS los datos de Atlas a la carpeta ./respaldos del NAS y
+# guarda los últimos 60 días. Guía: GUIA_NUBE_Y_NAS.md (sección 4).
+#
+# Antes de desplegar cambia ATLAS_URL por la dirección de tu base de Atlas
+# (la misma que pusiste en Render, empieza con mongodb+srv://).
+services:
+  respaldo-atlas:
+    image: mongo:8.0             # si el NAS no lo arranca (procesador ARM/antiguo): mongo:4.4
+    container_name: cinema-respaldo-atlas
+    restart: always
+    environment:
+      ATLAS_URL: "mongodb+srv://USUARIO:CLAVE@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority"
+      HORA: "03"                 # hora del respaldo diario (00-23, hora de Guatemala)
+      DIAS_A_GUARDAR: "60"
+      TZ: America/Guatemala
+    volumes:
+      - ./respaldos:/respaldos
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        respaldar() {
+          f=/respaldos/cinema_$$(date +%Y-%m-%d_%H%M).gz
+          if mongodump --uri="$$ATLAS_URL" --gzip --archive="$$f" --quiet; then
+            echo "$$(date) respaldo OK: $$f"
+            find /respaldos -name 'cinema_*.gz' -mtime +$$DIAS_A_GUARDAR -delete
+          else
+            echo "$$(date) ERROR: no se pudo respaldar (revisa ATLAS_URL o internet)"
+            rm -f "$$f"
+          fi
+        }
+        respaldar                       # uno al arrancar, para comprobar que funciona
+        while true; do
+          sleep 3000
+          [ "$$(date +%H)" = "$$HORA" ] && [ ! -f /respaldos/.hoy_$$(date +%F) ] && {
+            respaldar; rm -f /respaldos/.hoy_*; touch /respaldos/.hoy_$$(date +%F); }
+        done
