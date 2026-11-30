@@ -552,15 +552,19 @@ async def lifespan(app_instance: FastAPI):
     asyncio.create_task(_pull_themes_from_github_safe())
 
     # ── Check for updates in background ──────────────────────────────────────
-    asyncio.create_task(_check_for_updates())
+    if not _EN_NUBE:   # en la nube no: avisos, recordatorios y copias diarias los hace la PC
+        asyncio.create_task(_check_for_updates())
     # aviso de version nueva (notificacion + correo/Telegram/celular), una vez por version
-    asyncio.create_task(_update_announce_loop())
+    if not _EN_NUBE:
+        asyncio.create_task(_update_announce_loop())
 
     # ── Recordatorios con notificación emergente del sistema ─────────────────
-    _rem_task = asyncio.create_task(_reminder_loop())
+    _rem_task = asyncio.create_task(_reminder_loop() if not _EN_NUBE else asyncio.sleep(0))
 
     # ── Copia de seguridad automática diaria (en la carpeta de datosackups) ─
-    asyncio.create_task(_daily_auto_backup())
+    if not _EN_NUBE:
+        asyncio.create_task(_daily_auto_backup())
+        asyncio.create_task(_sync_loop())           # PC + nube a la vez
 
     # ── Sincronización con el programa Comprobantes (si está instalado) ─────
     _sync_task = None
@@ -6910,6 +6914,294 @@ async def _global_exception_handler_desktop(request, exc):
     })
 
 
+# ─── GUARDAR EN ESTA PC Y EN LA NUBE A LA VEZ (sincronización en dos sentidos) ────────
+# La PC sigue trabajando con su base local (rápida y sin internet) y cada 30 s, y unos
+# segundos después de cada cambio, intercambia cambios con MongoDB Atlas. Lo que se hace en
+# el celular (versión en la nube) llega a la PC y al revés. Si el mismo registro cambió en
+# los dos lados, gana el más reciente (updated_at / created_at).
+SYNC_CFG_FILE = ROOT_DIR / "nube_sync.json"
+SYNC_STATE_FILE = ROOT_DIR / "nube_sync_estado.json"
+_SYNC_COLLS = ["reservations", "socios", "app_settings", "saved_themes", "metas"]
+_SYNC_SINGLETON = {"app_settings"}          # un solo documento (su _id puede variar)
+_sync = {"client": None, "url": "", "status": "off", "last_ok": "", "error": "",
+         "running": False, "again": False, "pulled": 0, "pushed": 0, "kick": None}
+
+
+def _sync_cfg() -> dict:
+    try:
+        return json.loads(SYNC_CFG_FILE.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return {}
+
+
+def _sync_save_cfg(cfg: dict):
+    SYNC_CFG_FILE.write_text(json.dumps(cfg), encoding="utf-8")
+
+
+def _sync_load_state() -> dict:
+    try:
+        return json.loads(SYNC_STATE_FILE.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return {}
+
+
+def _sync_save_state(state: dict):
+    tmp = SYNC_STATE_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state), encoding="utf-8")
+    tmp.replace(SYNC_STATE_FILE)
+
+
+def _sync_key(coll: str, doc: dict) -> str:
+    return "_unico" if coll in _SYNC_SINGLETON else str(doc.get("_id"))
+
+
+def _sync_hash(doc) -> Optional[str]:
+    if doc is None:
+        return None
+    body = {k: v for k, v in doc.items() if k != "_id"}
+    return hashlib.sha1(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _sync_stamp(doc: dict) -> str:
+    return str(doc.get("updated_at") or doc.get("created_at") or "")
+
+
+def _sync_active() -> bool:
+    cfg = _sync_cfg()
+    return bool(cfg.get("enabled") and cfg.get("url") and _using_embedded and not _EN_NUBE)
+
+
+def _sync_remote_db(url: str):
+    if _sync["client"] is None or _sync["url"] != url:
+        _sync["client"] = _new_motor_client(url, 8000)
+        _sync["url"] = url
+    return _sync["client"][DB_NAME]
+
+
+async def _put(coll_obj, coll: str, cur: Optional[dict], new: dict):
+    """Escribe «new» en una colección donde hoy está «cur» (o nada)."""
+    if coll in _SYNC_SINGLETON:
+        body = {k: v for k, v in new.items() if k != "_id"}
+        if cur is not None:
+            await coll_obj.replace_one({"_id": cur["_id"]}, body)
+        else:
+            await coll_obj.insert_one(body)
+    else:
+        await coll_obj.replace_one({"_id": new["_id"]}, new, upsert=True)
+
+
+async def _sync_once() -> dict:
+    """Una pasada de sincronización. Devuelve cuántos cambios bajaron y subieron."""
+    if not _sync_active():
+        return {"skipped": True}
+    if _sync["running"]:
+        _sync["again"] = True
+        return {"busy": True}
+    _sync["running"] = True
+    _sync["status"] = "syncing"
+    pulled = pushed = 0
+    try:
+        rdb = _sync_remote_db(_sync_cfg()["url"])
+        await asyncio.wait_for(rdb.command("ping"), timeout=10)
+        state = _sync_load_state()
+        changed_local = False
+        for coll in _SYNC_COLLS:
+            L = {_sync_key(coll, d): d for d in await db[coll].find({}).to_list(None)}
+            R = {_sync_key(coll, d): d for d in await rdb[coll].find({}).to_list(None)}
+            B = state.get(coll, {})
+            newB = {}
+            for k in set(L) | set(R) | set(B):
+                l, r = L.get(k), R.get(k)
+                lh, rh, bh = _sync_hash(l), _sync_hash(r), B.get(k)
+                if lh == rh:
+                    if lh:
+                        newB[k] = lh
+                    continue
+                if lh == bh:
+                    pull = True                 # solo cambió la nube
+                elif rh == bh:
+                    pull = False                # solo cambió la PC
+                elif l is None:
+                    pull = True                 # borrado en la PC pero editado en la nube: se conserva
+                elif r is None:
+                    pull = False
+                else:
+                    pull = _sync_stamp(r) > _sync_stamp(l)   # cambió en los dos: gana el más reciente
+                if pull:
+                    if r is None:
+                        await db[coll].delete_one({"_id": l["_id"]})
+                    else:
+                        await _put(db[coll], coll, l, r)
+                        newB[k] = rh
+                    changed_local = True
+                    pulled += 1
+                else:
+                    if l is None:
+                        await rdb[coll].delete_one({"_id": r["_id"]})
+                    else:
+                        await _put(rdb[coll], coll, r, l)
+                        newB[k] = lh
+                    pushed += 1
+            state[coll] = newB
+        _sync_save_state(state)
+        if changed_local:
+            await _save_embedded_data()
+        _sync.update(status="ok", error="", last_ok=datetime.now(timezone.utc).isoformat(),
+                     pulled=_sync["pulled"] + pulled, pushed=_sync["pushed"] + pushed)
+        if pulled or pushed:
+            logger.warning("Nube: %d cambios bajados, %d subidos", pulled, pushed)
+    except Exception as e:
+        _sync.update(status="error", error=_mongo_error_text(e))
+    finally:
+        _sync["running"] = False
+    if _sync["again"]:
+        _sync["again"] = False
+        _sync_kick(1)
+    return {"pulled": pulled, "pushed": pushed}
+
+
+def _sync_kick(delay: float = 3.0):
+    """Pide una sincronización pronto (agrupa cambios seguidos)."""
+    if not _sync_active():
+        return
+    t = _sync.get("kick")
+    if t and not t.done():
+        t.cancel()
+
+    async def _later():
+        await asyncio.sleep(delay)
+        await _sync_once()
+    _sync["kick"] = asyncio.create_task(_later())
+
+
+async def _sync_loop():
+    await asyncio.sleep(5)
+    while True:
+        try:
+            if _sync_active():
+                await _sync_once()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.warning("Sincronización con la nube: %s", e)
+        await asyncio.sleep(30)
+
+
+async def _dump_collections(source_db) -> dict:
+    return {c: await source_db[c].find({}).to_list(None) for c in _SYNC_COLLS}
+
+
+async def _local_from_snapshot(snap: dict):
+    """Deja la base local igual a «snap» y marca todo como sincronizado."""
+    state = {}
+    for c, docs in snap.items():
+        await db[c].delete_many({})
+        if docs:
+            await db[c].insert_many([dict(d) for d in docs])
+        state[c] = {_sync_key(c, d): _sync_hash(d) for d in docs}
+    _sync_save_state(state)
+    await _save_embedded_data()
+
+
+def _mask_url(url: str) -> str:
+    return re.sub(r"//([^:/@]+):[^@]*@", r"//\1:••••@", url or "")
+
+
+@api_router.get("/storage/modes")
+async def storage_modes():
+    cfg = _sync_cfg()
+    direct = not _using_embedded
+    try:
+        stats = {c: await db[c].count_documents({}) for c in ("reservations", "socios", "metas")}
+    except Exception:
+        stats = {}
+    url = cfg.get("url") or (CUSTOM_DB_FILE.read_text().strip() if direct and CUSTOM_DB_FILE.exists() else "")
+    return {
+        "cloud_runtime": _EN_NUBE,
+        "local": _using_embedded,
+        "cloud": direct or bool(cfg.get("enabled")),
+        "mode": "cloud" if direct else ("both" if cfg.get("enabled") else "local"),
+        "url": _mask_url(url),
+        "has_url": bool(url),
+        "sync": {k: _sync[k] for k in ("status", "last_ok", "error", "pulled", "pushed")} if cfg.get("enabled") else None,
+        "counts": stats,
+    }
+
+
+@api_router.post("/storage/modes")
+async def set_storage_modes(payload: dict = Body(...)):
+    """{local: bool, cloud: bool, url?: str}. Al menos una de las dos."""
+    global db, client, _using_embedded
+    if _EN_NUBE:
+        raise HTTPException(status_code=400, detail="En la versión en la nube los datos ya están en la nube.")
+    want_local, want_cloud = bool(payload.get("local")), bool(payload.get("cloud"))
+    if not want_local and not want_cloud:
+        raise HTTPException(status_code=400, detail="Deja al menos una opción activa: si no, tus datos no se guardarían.")
+    cfg = _sync_cfg()
+    url = (payload.get("url") or "").strip() or cfg.get("url") or \
+        (CUSTOM_DB_FILE.read_text().strip() if CUSTOM_DB_FILE.exists() else "")
+    if want_cloud:
+        if not url.lower().startswith(("mongodb://", "mongodb+srv://")):
+            raise HTTPException(status_code=400, detail="Pega la dirección de tu base en Atlas (empieza con mongodb+srv://).")
+        try:
+            test = _new_motor_client(url, 8000)
+            await test[DB_NAME].command("ping")
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=_mongo_error_text(e))
+
+    was_direct = not _using_embedded
+    if want_local:
+        if was_direct:
+            # venía trabajando directo en la nube: la copia local puede ser vieja, se trae la de la nube
+            snap = await _dump_collections(db)
+            CUSTOM_DB_FILE.unlink(missing_ok=True)
+            await _use_embedded_db()
+            await _local_from_snapshot(snap)
+        if want_cloud:
+            first = not cfg.get("enabled") or cfg.get("url") != url
+            _sync_save_cfg({"enabled": True, "url": url})
+            if first and not was_direct:
+                SYNC_STATE_FILE.unlink(missing_ok=True)      # primera vez: se juntan las dos sin borrar nada
+            elif was_direct:
+                pass                                         # estado ya marcado al copiar
+            res = await _sync_once()
+            msg = (f"Listo: tus datos se guardan en esta PC y en la nube "
+                   f"({res.get('pushed', 0)} subidos, {res.get('pulled', 0)} bajados).")
+        else:
+            _sync_save_cfg({"enabled": False, "url": url})
+            msg = "Listo: tus datos se guardan solo en esta PC."
+    else:
+        # solo nube: primero se sube lo último de la PC, luego se trabaja directo en Atlas
+        if _using_embedded and cfg.get("enabled"):
+            await _sync_once()
+        elif _using_embedded:
+            _sync_save_cfg({"enabled": True, "url": url})
+            SYNC_STATE_FILE.unlink(missing_ok=True)
+            await _sync_once()
+        if _using_embedded:
+            await _save_embedded_data()
+        new_client = _new_motor_client(url, 8000)
+        db = new_client[DB_NAME]
+        client = new_client
+        CUSTOM_DB_FILE.write_text(url)
+        _using_embedded = False
+        _sync_save_cfg({"enabled": False, "url": url})
+        msg = "Listo: tus datos se guardan solo en la nube (la PC necesita internet)."
+    if _using_embedded:
+        asyncio.create_task(_save_embedded_data())
+    return {"ok": True, "message": msg, **(await storage_modes())}
+
+
+@api_router.post("/storage/sync-now")
+async def storage_sync_now():
+    if not _sync_active():
+        raise HTTPException(status_code=400, detail="La sincronización con la nube no está activada.")
+    res = await _sync_once()
+    if _sync["status"] == "error":
+        raise HTTPException(status_code=502, detail=_sync["error"] or "No se pudo sincronizar.")
+    return {"ok": True, **res}
+
+
 # ─── ACCESO DESDE EL CELULAR (túnel gratis de Cloudflare + inicio de sesión) ─────────────
 # La app sigue corriendo en la PC del cliente. Al activarlo se abre un túnel gratuito de
 # Cloudflare (sin cuenta, sin abrir puertos del router) que da una dirección
@@ -7487,6 +7779,8 @@ async def _save_local_after_changes(request, call_next):
     if (_using_embedded and request.method in ("POST", "PUT", "PATCH", "DELETE")
             and request.url.path.startswith("/api/") and response.status_code < 400):
         asyncio.create_task(_save_embedded_data())
+        if not request.url.path.startswith(("/api/storage/", "/api/remote/")):
+            _sync_kick()                    # PC + nube: sube el cambio en unos segundos
     return response
 
 

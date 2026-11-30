@@ -224,6 +224,10 @@ export const testEmailConnection = () => api.post("/reminders/test-email").then(
 
 // Carpeta donde se guardan los datos (Base de Datos > "¿Dónde guardamos tus datos?")
 export const getDataLocation    = () => api.get("/storage/location").then(r => r.data);
+// ¿Dónde se guardan los datos? (en esta PC, en la nube o en las dos a la vez)
+export const getStorageModes = () => api.get("/storage/modes").then(r => r.data);
+export const setStorageModes = (data) => api.post("/storage/modes", data, { timeout: 120000 }).then(r => r.data);
+export const syncStorageNow = () => api.post("/storage/sync-now", null, { timeout: 120000 }).then(r => r.data);
 export const chooseDataFolder   = () => api.post("/storage/choose-folder", null, { timeout: 0 }).then(r => r.data);
 export const setDataLocation    = (dir, mode) => api.post("/storage/location", { dir, mode }).then(r => r.data);
 export const openDataFolder     = () => api.post("/storage/open-folder").then(r => r.data);

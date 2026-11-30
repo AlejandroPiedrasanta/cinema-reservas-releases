@@ -188,19 +188,6 @@ export default function BackupsSimple({ onShowAdvanced }) {
         )}
       </div>
 
-      {/* ── Nube / NAS (opcional) ── */}
-      <button type="button" onClick={onShowAdvanced} data-testid="db-simple-cloud"
-        className="w-full rounded-[28px] border border-slate-200/70 bg-white px-6 py-5 flex items-center gap-4 text-left hover:border-slate-300">
-        <div className="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-center shrink-0">
-          <Cloud size={18} className="text-sky-600" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-[15px] font-black text-slate-900" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>Usar la nube o tu NAS (opcional)</p>
-          <p className="text-xs text-slate-500">Para ver los mismos datos desde varios equipos. Abre las opciones avanzadas.</p>
-        </div>
-        <ArrowRight size={16} className="text-slate-400" />
-      </button>
-
       {/* ── Confirmar restaurar ── */}
       <Dialog open={!!confirm} onOpenChange={(v) => { if (!v && busy !== "restore") setConfirm(null); }}>
         <DialogContent className="max-w-md p-0 bg-white border border-slate-200 rounded-3xl overflow-hidden" data-testid="db-restore-confirm">

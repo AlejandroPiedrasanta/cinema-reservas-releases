@@ -31,14 +31,15 @@ Tiempo total: unos 30 minutos, una sola vez. Ninguna cuenta pide tarjeta.
 
 En Cinema Reservas, en tu computadora:
 
-1. **Base de datos → Descargar a mi PC**: guarda el respaldo `.json`.
-2. **Base de datos → Avanzado → Cambiar conexión**: pega la dirección de Atlas →
-   **Probar conexión** → **Conectar**.
-3. **Restaurar desde archivo**: elige el respaldo del paso 1.
-4. **Ajustes → Seguridad**: ponle a la app una contraseña de **8 caracteres o más**.
+1. **Base de datos**: en la tarjeta **En la nube**, enciende el interruptor.
+2. Pega la dirección de Atlas → **Conectar**. Deja **En esta PC** encendido también.
+   La app sube todos tus datos sola y desde ahí los mantiene iguales en la PC y en la nube.
+3. **Ajustes → Seguridad**: ponle a la app una contraseña de **8 caracteres o más**.
    Es la que pedirá la versión web. Sin contraseña, la versión en la nube no abre.
 
-Desde ahora la PC trabaja con los datos de Atlas (necesita internet).
+Con las dos encendidas, la PC funciona aunque no haya internet y se pone al día sola cuando
+vuelve; lo que hagas en el celular llega a la PC en menos de un minuto (y al revés).
+Si solo dejas **En la nube**, la PC trabaja directo en Atlas y necesita internet.
 
 ## 3. Publicar la app en Render
 

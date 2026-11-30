@@ -16,7 +16,7 @@ function fmtSize(b) {
  * "¿Dónde guardamos tus datos?": tarjeta en Base de Datos + ventana emergente (se abre sola
  * la primera vez) para ver la carpeta y elegir otra. Por defecto, la carpeta del programa.
  */
-export default function DataLocation() {
+export default function DataLocation({ compact = false }) {
   const { toast } = useToast();
   const [loc, setLoc] = useState(null);
   const [open, setOpen] = useState(false);
@@ -95,7 +95,24 @@ export default function DataLocation() {
 
   return (
     <>
-      {/* Tarjeta fija en Base de Datos */}
+      {/* Compacta: dentro de la tarjeta «En esta PC» de Base de Datos */}
+      {compact ? (
+        <div className="mt-3 pt-3 border-t border-slate-100" data-testid="data-location-card" onClick={(e) => e.stopPropagation()}>
+          <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+            <FolderOpen size={12} /> Carpeta de tus datos
+          </p>
+          <p className="text-[11px] text-slate-600 font-mono truncate mt-1" title={loc?.dir} data-testid="data-location-path-compact">{loc?.dir || "…"}</p>
+          <div className="flex flex-wrap gap-2 mt-2.5">
+            <button type="button" onClick={openFolder} className="px-3 py-1.5 rounded-full text-[11px] font-black text-slate-700 bg-white border border-slate-200 hover:border-slate-300">
+              Abrir carpeta
+            </button>
+            <button type="button" onClick={() => setOpen(true)} data-testid="data-location-change"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-black text-white bg-slate-900 hover:bg-slate-800">
+              Cambiar carpeta <ArrowRight size={12} />
+            </button>
+          </div>
+        </div>
+      ) : (
       <div className="rounded-[28px] border border-slate-200/70 bg-white px-6 py-5 flex flex-col lg:flex-row lg:items-center gap-4" data-testid="data-location-card">
         <div className="flex items-center gap-4 min-w-0 flex-1">
           <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-center shrink-0">
@@ -116,6 +133,7 @@ export default function DataLocation() {
           </button>
         </div>
       </div>
+      )}
 
       {/* Ventana emergente */}
       <Dialog open={open} onOpenChange={close}>

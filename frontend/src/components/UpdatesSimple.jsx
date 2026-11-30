@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Sparkles, Loader2, RefreshCw, AlertTriangle, ChevronDown, ArrowDownCircle, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Sparkles, Loader2, RefreshCw, AlertTriangle, ArrowDownCircle, ShieldCheck } from "lucide-react";
 import { useSettings } from "@/context/SettingsContext";
 import { useToast } from "@/hooks/use-toast";
 import { apiMsg } from "@/lib/apiMsg";
@@ -34,7 +34,6 @@ export default function UpdatesSimple({ localVersion }) {
   const [error, setError] = useState("");
   const [progress, setProgress] = useState(null);
   const [history, setHistory] = useState([]);
-  const [open, setOpen] = useState(null);
   const timer = useRef(null);
 
   const check = useCallback(async () => {
@@ -54,7 +53,6 @@ export default function UpdatesSimple({ localVersion }) {
     getUpdatesHistory().then((h) => {
       const list = (h || []).filter((v) => v.created_at);
       setHistory(list);
-      setOpen(list[0]?.version || null);
     }).catch(() => {});
     return () => clearInterval(timer.current);
   }, [check]);
@@ -92,111 +90,83 @@ export default function UpdatesSimple({ localVersion }) {
     : progress?.stage === "error" ? (progress?.error || "Hubo un problema")
     : "Descargando la versión nueva…";
 
-  const hero = {
-    checking: { bg: "linear-gradient(135deg,#64748b,#334155)", icon: <Loader2 size={30} className="animate-spin" />,
-      title: "Buscando actualizaciones…", sub: `Tienes la versión ${localVersion}` },
-    latest: { bg: "linear-gradient(135deg,#059669,#10b981 60%,#34d399)", icon: <CheckCircle2 size={30} />,
-      title: "Estás al día", sub: `Tienes la versión más reciente: ${localVersion}` },
-    available: { bg: "linear-gradient(135deg,#4f46e5,#7c3aed 55%,#db2777)", icon: <Sparkles size={30} />,
-      title: `Hay una versión nueva: ${remote}`, sub: `Tienes la ${localVersion}. Se instala sola en un minuto.` },
-    installing: { bg: "linear-gradient(135deg,#4f46e5,#7c3aed 55%,#db2777)", icon: <Loader2 size={30} className="animate-spin" />,
-      title: `Actualizando a la ${remote}`, sub: stageText },
-    error: { bg: "linear-gradient(135deg,#b45309,#d97706)", icon: <AlertTriangle size={30} />,
-      title: "No se pudo completar", sub: error },
+  const [showNews, setShowNews] = useState(false);
+  const newsFor = state === "available" || state === "installing" ? remote : localVersion;
+  const newsItem = history.find((v) => v.version === newsFor) || history[0];
+  const news = notesToItems(newsItem?.body);
+
+  const look = {
+    checking: { color: "#94a3b8", icon: <Loader2 size={44} className="animate-spin" />, title: "Buscando…", sub: `Tienes la versión ${localVersion}` },
+    latest: { color: "#10b981", icon: <CheckCircle2 size={44} />, title: "Estás al día", sub: `Versión ${localVersion}` },
+    available: { color: "#7c3aed", icon: <Sparkles size={44} />, title: "Versión nueva", sub: `${localVersion} → ${remote}` },
+    installing: { color: "#7c3aed", icon: <span className="text-2xl font-black">{pct}%</span>, title: "Actualizando…", sub: stageText },
+    error: { color: "#f59e0b", icon: <AlertTriangle size={44} />, title: "No se pudo revisar", sub: error },
   }[state];
+  const C = 289;   // perímetro del círculo (r = 46)
 
   return (
-    <div className="space-y-5" data-testid="updates-simple">
-      {/* Estado */}
-      <div className="relative overflow-hidden rounded-[28px] p-6 sm:p-7 text-white shadow-lg" style={{ background: hero.bg }} data-testid={`updates-state-${state}`}>
-        <div className="absolute -right-10 -top-10 w-48 h-48 rounded-full border-4 border-white/15" />
-        <div className="relative flex flex-col sm:flex-row sm:items-center gap-5">
-          <div className="w-16 h-16 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">{hero.icon}</div>
-          <div className="flex-1 min-w-0">
-            <p className="text-2xl font-black leading-tight" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>{hero.title}</p>
-            <p className="text-sm text-white/85 mt-1">{hero.sub}</p>
-            {state === "installing" && (
-              <div className="mt-3 h-2 rounded-full bg-white/25 overflow-hidden max-w-md">
-                <div className="h-full bg-white rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
-              </div>
-            )}
-          </div>
+    <div className="max-w-md mx-auto space-y-4" data-testid="updates-simple">
+      <div className="rounded-[32px] bg-white shadow-xl px-6 py-9 text-center" data-testid={`updates-state-${state}`}>
+        <div className="relative mx-auto w-36 h-36 rounded-full flex items-center justify-center" style={{ color: look.color }}>
+          <svg className="absolute inset-0 -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="46" fill="none" stroke="#e2e8f0" strokeWidth="6" />
+            <circle cx="50" cy="50" r="46" fill="none" stroke={look.color} strokeWidth="6" strokeLinecap="round"
+              strokeDasharray={C} strokeDashoffset={state === "installing" ? C - (C * pct) / 100 : 0}
+              style={{ transition: "stroke-dashoffset .5s, stroke .3s" }} />
+          </svg>
+          {look.icon}
+        </div>
+        <p className="mt-6 text-3xl font-black text-slate-900" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>{look.title}</p>
+        <p className="text-sm text-slate-500 mt-1 break-words">{look.sub}</p>
+
+        <div className="mt-6">
           {state === "available" && (
             <button type="button" onClick={install} data-testid="updates-install"
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-white text-indigo-700 text-sm font-black shadow-md hover:bg-white/90 shrink-0">
-              <ArrowDownCircle size={16} /> Actualizar ahora
+              className="w-full py-3.5 rounded-2xl btn-primary text-white font-black flex items-center justify-center gap-2">
+              <ArrowDownCircle size={18} /> Actualizar ahora
             </button>
           )}
           {(state === "latest" || state === "error") && (
             <button type="button" onClick={check} data-testid="updates-check"
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-black shrink-0">
-              <RefreshCw size={14} /> Buscar de nuevo
+              className="w-full py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-sm flex items-center justify-center gap-2">
+              <RefreshCw size={15} /> Buscar de nuevo
             </button>
           )}
         </div>
-      </div>
+        {state === "available" && (
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
+            <ShieldCheck size={13} className="text-emerald-600 shrink-0" /> Tus reservas y ajustes se conservan.
+          </p>
+        )}
 
-      {state === "available" && (
-        <p className="flex items-center gap-2 text-xs text-slate-500 px-1">
-          <ShieldCheck size={14} className="text-emerald-600 shrink-0" />
-          Tus reservas, socios y ajustes se conservan. La app se cerrará y volverá a abrirse sola.
-        </p>
-      )}
-
-      {/* Revisión automática */}
-      <div className="glass rounded-3xl px-5 py-4 flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-sm font-bold text-slate-800">Buscar actualizaciones al abrir la app</p>
-          <p className="text-[11px] text-slate-500">Te avisamos cuando haya una versión nueva.</p>
-        </div>
-        <button type="button" role="switch" aria-checked={autoCheckUpdates} data-testid="auto-check-toggle"
-          onClick={() => changeAutoCheckUpdates(!autoCheckUpdates)}
-          className={`relative w-12 h-6 rounded-full transition-all shrink-0 ${autoCheckUpdates ? "btn-primary" : "bg-slate-200"}`}>
-          <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${autoCheckUpdates ? "left-[26px]" : "left-0.5"}`} />
-        </button>
-      </div>
-
-      {/* Novedades */}
-      <div className="glass rounded-3xl overflow-hidden" data-testid="updates-news">
-        <div className="px-6 pt-5 pb-3">
-          <p className="text-lg font-black text-slate-900" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>Novedades</p>
-          <p className="text-xs text-slate-500">Lo que trae cada versión.</p>
-        </div>
-        {history.length === 0 ? (
-          <p className="px-6 pb-6 text-xs text-slate-400">Las novedades aparecerán aquí cuando haya conexión.</p>
-        ) : (
-          <div className="divide-y divide-white/40">
-            {history.slice(0, 8).map((v) => {
-              const items = notesToItems(v.body);
-              const isOpen = open === v.version;
-              const isNewer = remote && v.version === remote && state === "available";
-              return (
-                <div key={v.version} className="px-6 py-3">
-                  <button type="button" onClick={() => setOpen(isOpen ? null : v.version)}
-                    className="w-full flex items-center gap-3 text-left">
-                    <span className="text-base font-black text-slate-900" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>Versión {v.version}</span>
-                    {v.is_latest && <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">LA TUYA</span>}
-                    {isNewer && <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">NUEVA</span>}
-                    <span className="text-xs text-slate-400 ml-auto">{fmtDate(v.created_at)}</span>
-                    <ChevronDown size={15} className={`text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
-                  </button>
-                  {isOpen && (
-                    items.length ? (
-                      <ul className="mt-2.5 mb-1 space-y-1.5">
-                        {items.map((t, i) => (
-                          <li key={i} className="flex gap-2 text-[13px] text-slate-600 leading-snug">
-                            <span className="text-indigo-500 mt-0.5">•</span><span>{t}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : <p className="mt-2 text-xs text-slate-400">Mejoras y correcciones.</p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+        {newsItem && (
+          <button type="button" onClick={() => setShowNews((v) => !v)} data-testid="updates-news-toggle"
+            className="mt-4 text-sm font-bold text-indigo-600 hover:text-indigo-800">
+            {showNews ? "Ocultar novedades" : "¿Qué hay de nuevo?"}
+          </button>
         )}
       </div>
+
+      {showNews && newsItem && (
+        <div className="rounded-[28px] bg-white shadow-xl p-5" data-testid="updates-news">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <p className="text-lg font-black text-slate-900" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>Novedades de la {newsItem.version}</p>
+            <span className="text-xs text-slate-400 shrink-0">{fmtDate(newsItem.created_at)}</span>
+          </div>
+          {news.length ? (
+            <ul className="space-y-2">
+              {news.map((t, i) => <li key={i} className="flex gap-2 text-sm text-slate-600 leading-snug"><span className="text-indigo-500">•</span><span>{t}</span></li>)}
+            </ul>
+          ) : <p className="text-sm text-slate-500">Mejoras y correcciones.</p>}
+        </div>
+      )}
+
+      <label className="flex items-center justify-center gap-2 text-xs text-slate-500 cursor-pointer select-none">
+        <input type="checkbox" checked={!!autoCheckUpdates} onChange={(e) => changeAutoCheckUpdates(e.target.checked)}
+          data-testid="auto-check-toggle" className="accent-indigo-600" />
+        Avisarme de versiones nuevas al abrir la app
+      </label>
     </div>
   );
 }
+
