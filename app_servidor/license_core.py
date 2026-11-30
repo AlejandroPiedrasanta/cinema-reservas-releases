@@ -37,9 +37,9 @@ from pathlib import Path
 LIC_API = "https://cinemaproductions.shop/reservas/pagos/licencia.php"
 BUY_URL = "https://cinemaproductions.shop/reservas/#precio"
 WHATSAPP = "https://wa.me/50236573658"
-# Clave PUBLICA del servidor de licencias (la privada solo vive en el servidor y en
-# ~/CinemaReservas_claves/licencias_servidor.key de la PC de Cinema Productions).
-LIC_PUBLICA = "f1ff50ce2aeffdca1617271dc01cbf11003978373228611e5d4ff7c6cdf2c8e4"
+# Clave PUBLICA del servidor de licencias. La privada la creo el propio servidor
+# (reservas/pagos/llaves.php, protegido) y nunca sale de alli; licencia.php la muestra en "ping".
+LIC_PUBLICA = "749588252d4efa72fcbf646e41ef98bfdaf8bf0c7143940dad4f7c7329b0e4b2"
 MAX_DEVICES = 2          # equipos por licencia (lo decide el servidor; aqui solo se informa)
 RECHECK_DAYS = 7
 GRACE_DAYS = 30
