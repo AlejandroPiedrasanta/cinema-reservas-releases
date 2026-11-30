@@ -63,14 +63,34 @@ def version() -> str:
         return ""
 
 
+SERVER_FILES = ("app", "notificador", "sync_comprobantes")
+
+
+def server_script() -> Path:
+    """app.pyc (compilado, como se entrega) o app.py (desarrollo)."""
+    pyc = APP_DIR / "app.pyc"
+    return pyc if pyc.exists() else APP_DIR / "app.py"
+
+
 def ensure_app_files() -> None:
-    """Copia app.py a la carpeta de datos (asi ROOT_DIR = esa carpeta) y crea el .env local."""
+    """Copia el servidor a la carpeta de datos (asi ROOT_DIR = esa carpeta) y crea el .env local.
+    Se entrega compilado (.pyc); se borra el codigo legible de versiones anteriores y
+    cualquier modulo puesto a mano (p. ej. un license_core falso)."""
     APP_DIR.mkdir(parents=True, exist_ok=True)
-    for name in ("app.py", "notificador.py", "sync_comprobantes.py"):
-        src = BUNDLE / "app_src" / name
-        dst = APP_DIR / name
-        if src.exists() and (not dst.exists() or dst.read_bytes() != src.read_bytes()):
-            shutil.copy2(src, dst)
+    for base in SERVER_FILES:
+        for ext in (".pyc", ".py"):
+            src = BUNDLE / "app_src" / (base + ext)
+            if not src.exists():
+                continue
+            dst = APP_DIR / src.name
+            if not dst.exists() or dst.read_bytes() != src.read_bytes():
+                shutil.copy2(src, dst)
+            if ext == ".pyc":
+                (APP_DIR / (base + ".py")).unlink(missing_ok=True)
+            break
+    for fake in ("license_core.py", "license_core.pyc", "ssl_bootstrap.py", "ssl_bootstrap.pyc"):
+        (APP_DIR / fake).unlink(missing_ok=True)
+    shutil.rmtree(APP_DIR / "__pycache__", ignore_errors=True)
     env = APP_DIR / ".env"
     if not env.exists():
         env.write_text("# Cinema Reservas - base de datos local (sin internet).\n"
@@ -83,9 +103,11 @@ def ensure_app_files() -> None:
 def run_server() -> int:
     ensure_app_files()
     os.chdir(APP_DIR)
-    sys.path.insert(0, str(APP_DIR))
-    sys.argv = [str(APP_DIR / "app.py")]
-    runpy.run_path(str(APP_DIR / "app.py"), run_name="__main__")
+    # al FINAL: los modulos de la app (licencia, certificado) salen siempre del .app firmado
+    sys.path.append(str(APP_DIR))
+    script = server_script()
+    sys.argv = [str(script)]
+    runpy.run_path(str(script), run_name="__main__")
     return 0
 
 

@@ -69,6 +69,30 @@ Write-Host "[2/4] Programa"
 foreach ($f in "app.py", "license_core.py", "notificador.py", "ssl_bootstrap.py", "sync_comprobantes.py", "comprobantes_ui.js", "requirements.txt", "version.txt", "version.json", "icono.ico") {
     Copy-Item "$sys\$f" "$work\app\$f"
 }
+# Proteccion: el servidor se entrega COMPILADO (.pyc, no texto legible) con el mismo Python
+# 3.12 que se instala, y app.py lleva la huella del modulo de licencia original.
+$compile = @'
+import hashlib, py_compile, sys
+from pathlib import Path
+d = Path(sys.argv[1])
+def comp(name):
+    src, out = d / (name + ".py"), d / (name + ".pyc")
+    py_compile.compile(str(src), cfile=str(out), dfile=name + ".py", doraise=True,
+                       invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+    src.unlink()
+    return out
+h = hashlib.sha256(comp("license_core").read_bytes()).hexdigest()
+app = d / "app.py"
+t = app.read_text(encoding="utf-8")
+assert t.count('"__LICENSE_CORE_SHA256__"') == 1, "falta la marca de huella en app.py"
+app.write_text(t.replace('"__LICENSE_CORE_SHA256__"', '"%s"' % h), encoding="utf-8")
+for n in ("app", "notificador", "ssl_bootstrap", "sync_comprobantes"):
+    comp(n)
+print("compilado; huella licencia", h[:12])
+'@
+Set-Content "$work\compilar.py" $compile -Encoding UTF8
+& "$work\rt\python.exe" "$work\compilar.py" "$work\app"
+if ($LASTEXITCODE) { throw "No se pudo compilar el servidor a .pyc" }
 Copy-Item "$sys\themes" "$work\app\themes" -Recurse
 Copy-Item "$sys\build" "$work\app\build" -Recurse
 Get-ChildItem "$work\app\build" -Recurse -Filter *.map | Remove-Item -Force

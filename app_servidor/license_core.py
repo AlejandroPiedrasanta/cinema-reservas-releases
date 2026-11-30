@@ -34,6 +34,7 @@ BUY_URL = "https://cinemaproductions.gumroad.com/l/Cinemaflow"
 MAX_DEVICES = 2          # equipos por licencia (Gumroad cuenta "uses")
 RECHECK_DAYS = 7
 GRACE_DAYS = 30
+CLOCK_TOLERANCE_DAYS = 2  # cuanto puede ir el reloj hacia atras (cambio de hora, zona) sin bloquear
 APP_NAME = "Cinema Reservas"
 
 _API = "https://api.gumroad.com/v2/licenses/verify"
@@ -115,9 +116,20 @@ def _sign2(d: dict, mid: str) -> str:
     return hmac.new(_SECRET + mid.encode(), msg.encode(), hashlib.sha256).hexdigest()
 
 
+def _sign3(d: dict, mid: str) -> str:
+    """Firma v3: v2 + "seen" (la fecha mas reciente que se ha visto en este equipo),
+    para detectar que se atraso el reloj para estirar los dias sin internet."""
+    msg = "v3|%s|%s|%d|%d|%d|%d|%d" % (d["key"], mid, int(d["activated_at"]), int(d.get("last_check", 0)),
+                                       1 if d.get("revoked") else 0, 1 if d.get("master") else 0,
+                                       int(d.get("seen", 0)))
+    return hmac.new(_SECRET + b"|3|" + mid.encode(), msg.encode(), hashlib.sha256).hexdigest()
+
+
 def _save(d: dict) -> None:
+    d["seen"] = max(int(d.get("seen", 0)), int(d.get("last_check", 0)))
     d["sig"] = _sign(d["key"], d["machine"], int(d["activated_at"]))
     d["sig2"] = _sign2(d, d["machine"])
+    d["sig3"] = _sign3(d, d["machine"])
     license_path().write_text(json.dumps(d), encoding="utf-8")
 
 
@@ -140,11 +152,16 @@ def check_local() -> Status:
     if not d:
         return Status(False, "No hay licencia activada.")
     mid = machine_id()
+    upgrade = False
     try:
         if d.get("machine") != mid:
             ok = False
+        elif "sig3" in d:
+            ok = hmac.compare_digest(d["sig3"], _sign3(d, mid))
         elif "sig2" in d:
             ok = hmac.compare_digest(d["sig2"], _sign2(d, mid))
+            d["seen"] = int(d.get("last_check", d["activated_at"]))   # archivo v2: se pasa a v3
+            upgrade = ok
         else:
             # archivo de una version anterior (firma v1): la fecha de ultima validacion
             # no estaba firmada, asi que se cuenta desde la activacion hasta revalidar
@@ -160,10 +177,21 @@ def check_local() -> Status:
     if d.get("master") and is_master(d["key"]):
         return Status(True, "", "Licencia maestra", d["key"])
     last = float(d.get("last_check", d["activated_at"]))
-    if last > time.time() + 86400:                     # fecha futura: reloj o archivo alterado
+    now = time.time()
+    if last > now + 86400:                             # fecha futura: reloj o archivo alterado
         return Status(False, "La fecha del equipo no es correcta. Ajusta el reloj y conectate "
                              "a internet para revalidar la licencia.", d.get("email", ""), d["key"])
-    age = (time.time() - last) / 86400
+    seen = float(d.get("seen", last))
+    if now < seen - CLOCK_TOLERANCE_DAYS * 86400:      # el reloj se atraso (para estirar la gracia)
+        return Status(False, "La fecha del equipo está atrasada. Ajusta el reloj (fecha y hora "
+                             "automáticas) y vuelve a abrir Cinema Reservas.", d.get("email", ""), d["key"])
+    if upgrade or now > seen + 3600:                   # recordar la fecha mas reciente vista
+        try:
+            d["seen"] = int(max(now, seen))
+            _save(d)
+        except Exception:
+            pass
+    age = (now - last) / 86400
     if age > GRACE_DAYS:
         return Status(False, "Hace mas de %d dias que no se valida la licencia. "
                              "Conectate a internet para revalidarla." % GRACE_DAYS,
@@ -329,9 +357,29 @@ def deactivate_local(force: bool = False) -> None:
         pass
 
 
+# Pruebas automaticas de GitHub: CP_DEV_NO_LICENSE=<clave secreta del repo> (solo se guarda el hash).
+_CI_SHA256 = "0064b5967091580b712491459377eebede0fcc977fc2044ee79f84e9c7e88ae1"
+
+
+def dev_bypass() -> bool:
+    """CP_DEV_NO_LICENSE salta la licencia SOLO en la carpeta de desarrollo (codigo fuente
+    junto a modo_desarrollo/) o con la clave secreta de las pruebas de GitHub. En un
+    programa instalado poner CP_DEV_NO_LICENSE=1 ya no sirve."""
+    v = os.environ.get("CP_DEV_NO_LICENSE", "")
+    if not v:
+        return False
+    h = hashlib.sha256(b"cinema-ci|" + v.encode()).hexdigest()
+    if hmac.compare_digest(h, _CI_SHA256):
+        return True
+    if v != "1" or getattr(sys, "frozen", False):
+        return False
+    here = Path(__file__).resolve()
+    return here.suffix == ".py" and (here.parent.parent / "modo_desarrollo").is_dir()
+
+
 def require_valid_or_exit() -> None:
     """Para app.py: si no hay licencia valida en este equipo, no arranca."""
-    if os.environ.get("CP_DEV_NO_LICENSE") == "1":
+    if dev_bypass():
         return
     st = check_local()
     if not st.valid:

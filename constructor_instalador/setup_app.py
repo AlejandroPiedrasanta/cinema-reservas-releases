@@ -29,6 +29,7 @@ from ui_common import (APP_TITLE, Frameless, GradientButton, RoundWinButton, fon
 NO_WINDOW = 0x08000000
 EXE_NAME = "CinemaProductions.exe"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\CinemaReservas"
+SERVER_MODULES = ("app", "license_core", "notificador", "ssl_bootstrap", "sync_comprobantes")
 DATA_KEEP = ["cinema_data.json", "ubicacion_datos.json", "backups", "uploads", ".env", "themes", "logs",
              "server_log.txt", "error_log.txt"]
 
@@ -196,6 +197,12 @@ class InstallJob:
             # viejos en build\assets); build\ no tiene datos del cliente
             shutil.rmtree(t / "app" / "build", ignore_errors=True)
             self._extract(pay / "app.zip", t / "app", 22, skip_existing=DATA_KEEP)
+            # el servidor viene compilado (.pyc): quitar el codigo legible de versiones
+            # anteriores y cualquier modulo puesto a mano que pudiera suplantar al original
+            for mod in SERVER_MODULES:
+                if (t / "app" / (mod + ".pyc")).exists():
+                    (t / "app" / (mod + ".py")).unlink(missing_ok=True)
+            shutil.rmtree(t / "app" / "__pycache__", ignore_errors=True)
             if (pay / "launcher.zip").exists():
                 # lanzador "carpeta" (exe + _lanzador\): abre al instante, sin descomprimirse
                 # en cada arranque como el de un solo archivo

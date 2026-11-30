@@ -17,6 +17,18 @@ PY="${PYTHON:-python3}"
 rm -rf build dist
 "$PY" -m pip install -q pywebview        # interfaz web (por si el workflow no lo instala)
 cp "$SRV/build/logo.png" "$UI/ui_web/logo.png"
+# Proteccion: el servidor va COMPILADO (.pyc, no texto legible) con el mismo Python que
+# empaqueta PyInstaller (misma version = el .app lo puede ejecutar).
+rm -rf _app_src && mkdir -p _app_src
+"$PY" - "$SRV" _app_src <<'PYEOF'
+import py_compile, sys
+from pathlib import Path
+src, out = Path(sys.argv[1]), Path(sys.argv[2])
+for n in ("app", "notificador", "sync_comprobantes"):
+    py_compile.compile(str(src / (n + ".py")), cfile=str(out / (n + ".pyc")), dfile=n + ".py", doraise=True,
+                       invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+print("servidor compilado a .pyc")
+PYEOF
 echo "[1/4] Empaquetando app + servidor + Python (PyInstaller)…"
 "$PY" -m PyInstaller --noconfirm --windowed --name CinemaReservas \
   --icon icon.icns --osx-bundle-identifier com.cinemaproductions.reservas \
@@ -28,8 +40,8 @@ echo "[1/4] Empaquetando app + servidor + Python (PyInstaller)…"
   --collect-submodules uvicorn --collect-submodules mongomock_motor --collect-submodules motor \
   --collect-submodules pymongo --collect-submodules dns --collect-data certifi --collect-data tzdata \
   --add-data "$SRV/build:build" --add-data "$SRV/themes:themes" --add-data "$SRV/version.txt:." \
-  --add-data "$SRV/app.py:app_src" --add-data "$SRV/notificador.py:app_src" \
-  --add-data "$SRV/sync_comprobantes.py:app_src" --add-data "$SRV/comprobantes_ui.js:." \
+  --add-data "_app_src/app.pyc:app_src" --add-data "_app_src/notificador.pyc:app_src" \
+  --add-data "_app_src/sync_comprobantes.pyc:app_src" --add-data "$SRV/comprobantes_ui.js:." \
   --add-data "$SRV/version.json:." --add-data "$UI/icono.ico:." --add-data "$SRV/build/logo.png:." \
   --exclude-module tkinter --exclude-module matplotlib --exclude-module numpy \
   --exclude-module PySide6.QtNetwork --exclude-module PySide6.QtQml --exclude-module PySide6.QtQuick \
@@ -78,7 +90,15 @@ fi
 
 echo "[3/4] Prueba rapida de la interfaz web y del servidor empaquetados…"
 "dist/$APP/Contents/MacOS/CinemaReservas" --selftest || { echo "FALTA la interfaz web en el .app"; exit 1; }
-CP_DEV_NO_LICENSE=1 CP_NO_BROWSER=1 "dist/$APP/Contents/MacOS/CinemaReservas" --server >/tmp/cr_smoke.log 2>&1 &
+# el servidor solo arranca con licencia: en GitHub se crea una de prueba para ese Mac (y se
+# borra al terminar). En tu Mac se usa la licencia que tengas activada.
+ci_license() { "$PY" -c "import sys,time; sys.path.insert(0,'$SRV'); import license_core as l
+if '$1'=='on':
+    n=int(time.time()); l._save({'key':'CI-TEST-0000-0000-0000','machine':l.machine_id(),'email':'ci@test','activated_at':n,'last_check':n,'revoked':False})
+else:
+    l.deactivate_local(force=True)"; }
+[ -n "${GITHUB_ACTIONS:-}" ] && ci_license on
+CP_NO_BROWSER=1 "dist/$APP/Contents/MacOS/CinemaReservas" --server >/tmp/cr_smoke.log 2>&1 &
 PID=$!
 OK=0
 for i in $(seq 1 60); do
@@ -86,8 +106,15 @@ for i in $(seq 1 60); do
   sleep 1
 done
 kill $PID 2>/dev/null || true; pkill -f "CinemaReservas.*--server" 2>/dev/null || true
+[ -n "${GITHUB_ACTIONS:-}" ] && ci_license off
 if [ "$OK" != "1" ]; then echo "FALLO la prueba del servidor:"; tail -30 /tmp/cr_smoke.log; exit 1; fi
 echo "   servidor OK"
+# sin licencia NO debe arrancar (ni con el atajo de desarrollo)
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  CP_DEV_NO_LICENSE=1 CP_NO_BROWSER=1 "dist/$APP/Contents/MacOS/CinemaReservas" --server >/tmp/cr_nolic.log 2>&1 && RC=0 || RC=$?
+  [ "$RC" = "3" ] || { echo "FALLO: arranco sin licencia (codigo $RC)"; tail -20 /tmp/cr_nolic.log; exit 1; }
+  echo "   sin licencia no arranca: OK"
+fi
 
 echo "[4/4] Creando el DMG…"
 mkdir -p "$OUT"

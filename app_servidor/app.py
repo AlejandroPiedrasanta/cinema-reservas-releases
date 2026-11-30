@@ -53,10 +53,22 @@ ROOT_DIR = Path(__file__).parent
 if __name__ == "__main__":
     try:
         import license_core
-    except ImportError:
-        license_core = None
-    if license_core:
-        license_core.require_valid_or_exit()
+    except ImportError:                 # borrar el modulo de licencia NO abre la app
+        sys.stderr.write("[licencia] Falta el modulo de licencia. Reinstala Cinema Reservas.\n")
+        sys.exit(3)
+    # En el programa instalado (Windows) el instalador pone aqui la huella del modulo de
+    # licencia original: si alguien lo cambia por uno falso, la app no arranca.
+    _LC_SHA256 = "__LICENSE_CORE_SHA256__"
+    if not _LC_SHA256.startswith("__"):
+        import hashlib as _hl
+        try:
+            _lc_ok = _hl.sha256(Path(license_core.__file__).read_bytes()).hexdigest() == _LC_SHA256
+        except Exception:
+            _lc_ok = False
+        if not _lc_ok:
+            sys.stderr.write("[licencia] El modulo de licencia fue modificado. Reinstala Cinema Reservas.\n")
+            sys.exit(3)
+    license_core.require_valid_or_exit()
 
 # BUNDLE_DIR: dónde PyInstaller extrae los recursos --add-data (build/, themes/, ...).
 # En modo frozen (--onefile) es sys._MEIPASS (temp dir _MEI*). En dev = ROOT_DIR.

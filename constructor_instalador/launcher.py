@@ -22,12 +22,21 @@ HOME = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) el
 _prespawned = {"proc": None}
 
 
+def _server_script(app_dir: Path):
+    """app.pyc (compilado, versiones nuevas) o app.py (instalaciones anteriores)."""
+    for name in ("app.pyc", "app.py"):
+        if (app_dir / name).exists():
+            return name
+    return None
+
+
 def _spawn_server():
     app_dir, py = HOME / "app", HOME / "python" / "pythonw.exe"
-    if not py.exists() or not (app_dir / "app.py").exists():
+    script = _server_script(app_dir)
+    if not py.exists() or not script:
         return None
     log = open(app_dir / "server_log.txt", "w", encoding="utf-8", errors="ignore")
-    return subprocess.Popen([str(py), "app.py"], cwd=str(app_dir), stdout=log, stderr=subprocess.STDOUT,
+    return subprocess.Popen([str(py), script], cwd=str(app_dir), stdout=log, stderr=subprocess.STDOUT,
                             creationflags=NO_WINDOW, env={**os.environ, "CP_NO_BROWSER": "1", "CP_MANAGED_INSTALL": "1"})
 
 
@@ -214,10 +223,10 @@ def prespawn_server() -> None:
 
 def start_server(ui) -> None:
     app_dir, py = HOME / "app", HOME / "python" / "pythonw.exe"
-    if not py.exists() or not (app_dir / "app.py").exists():
+    if not py.exists() or not _server_script(app_dir):
         ui.failed("Instalacion incompleta", "Vuelve a ejecutar el instalador de Cinema Reservas.")
         return
-    ui.status(55, "Iniciando servidor…", "app.py")
+    ui.status(55, "Iniciando servidor…", "")
     proc = _prespawned["proc"]
     _prespawned["proc"] = None                    # "Reintentar" vuelve a lanzarlo de cero
     if proc is None or (proc.poll() is not None and not port_open()):
