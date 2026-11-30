@@ -501,7 +501,16 @@ def uitest(out_dir: str) -> int:
             captura("1-licencia.png")
             # las licencias las firma solo el servidor: la prueba arranca el servidor con la clave
             # secreta de pruebas (CP_DEV_NO_LICENSE, secreto CP_CI_TOKEN del repositorio)
-            paso("clave de pruebas presente (secreto CP_CI_TOKEN)", lic.dev_bypass())
+            if not lic.dev_bypass():
+                # sin el secreto CP_CI_TOKEN no se puede arrancar el servidor (no hay licencia de prueba
+                # posible: las firma solo cinemaproductions.shop). Se prueba que se NIEGA a arrancar.
+                print("AVISO: falta el secreto CP_CI_TOKEN: se omite la parte con el servidor", flush=True)
+                w.evaluate_js("show('splash', S)")
+                time.sleep(15)
+                paso("sin licencia el servidor no arranca (pide licencia)", not [x for x in webview.windows if x is not w]
+                     and not port_open(), w.evaluate_js("(document.querySelector('#sp-title')||{}).textContent"))
+                res["omitido_servidor"] = True
+                return
             w.evaluate_js("show('splash', S)")
             app_w = None
             for _ in range(120):
@@ -560,7 +569,7 @@ def uitest(out_dir: str) -> int:
              "desde el cierre de la ventana" if por_ventana else "al terminar la app")
     stop_server()
     lic.deactivate_local(force=True)
-    res["ok"] = all(p["ok"] for p in res["pasos"]) and len(res["pasos"]) >= 8
+    res["ok"] = all(p["ok"] for p in res["pasos"]) and len(res["pasos"]) >= (6 if res.get("omitido_servidor") else 8)
     (out / "resultado.json").write_text(_json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
     print("RESULTADO:", "OK" if res["ok"] else "FALLO", flush=True)
     return 0 if res["ok"] else 1

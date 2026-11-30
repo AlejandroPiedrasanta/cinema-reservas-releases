@@ -92,6 +92,9 @@ echo "[3/4] Prueba rapida de la interfaz web y del servidor empaquetados…"
 "dist/$APP/Contents/MacOS/CinemaReservas" --selftest || { echo "FALTA la interfaz web en el .app"; exit 1; }
 # el servidor solo arranca con licencia (firmada por cinemaproductions.shop). En GitHub se usa
 # la clave secreta de pruebas (secreto CP_CI_TOKEN); en tu Mac, la licencia que tengas activada.
+if [ -n "${GITHUB_ACTIONS:-}" ] && [ -z "${CP_CI_TOKEN:-}" ]; then
+  echo "   AVISO: falta el secreto CP_CI_TOKEN en GitHub: se omite la prueba del servidor con licencia"
+else
 CP_DEV_NO_LICENSE="${CP_CI_TOKEN:-}" CP_NO_BROWSER=1 "dist/$APP/Contents/MacOS/CinemaReservas" --server >/tmp/cr_smoke.log 2>&1 &
 PID=$!
 OK=0
@@ -102,6 +105,7 @@ done
 kill $PID 2>/dev/null || true; pkill -f "CinemaReservas.*--server" 2>/dev/null || true
 if [ "$OK" != "1" ]; then echo "FALLO la prueba del servidor:"; tail -30 /tmp/cr_smoke.log; exit 1; fi
 echo "   servidor OK"
+fi
 # sin licencia NO debe arrancar (ni con el atajo de desarrollo)
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
   CP_DEV_NO_LICENSE=1 CP_NO_BROWSER=1 "dist/$APP/Contents/MacOS/CinemaReservas" --server >/tmp/cr_nolic.log 2>&1 && RC=0 || RC=$?

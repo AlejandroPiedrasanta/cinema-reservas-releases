@@ -126,7 +126,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dmg/*.dmg --clobber --repo "${{ github.repository }}"
       - name: Prueba de actualizacion automatica (version vieja simulada)
-        if: github.event_name == 'release' || inputs.adjuntar
+        if: (github.event_name == 'release' || inputs.adjuntar) && env.CP_CI_TOKEN != ''   # sin el secreto no hay licencia de prueba
         run: |
           SRC="constructor_instalador_mac/dist/Cinema Reservas.app"
           DEST="$HOME/Applications/Cinema Reservas.app"
