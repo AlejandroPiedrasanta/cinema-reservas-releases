@@ -17,7 +17,10 @@ function notesToItems(md) {
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l && !/^#{1,6}\s/.test(l) && !/^para empezar/i.test(l))
-    .map((l) => l.replace(/^[-*•]\s+/, "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/`([^`]+)`/g, "$1"))
+    .map((l) => l.replace(/^[-*•]\s+/, "")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")          // [texto](enlace) → texto
+      .replace(/\*\*(.+?)\*\*/g, "$1").replace(/\*([^*]+)\*/g, "$1").replace(/(^|\s)_([^_]+)_/g, "$1$2")
+      .replace(/`([^`]+)`/g, "$1"))
     .filter((l) => l.length > 2)
     .slice(0, 12);
 }

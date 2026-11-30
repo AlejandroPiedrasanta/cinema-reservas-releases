@@ -13,7 +13,7 @@ import { generateAllReservationsPDF, PDF_THEMES } from "@/lib/generatePDF";
 import { getReservations } from "@/lib/api";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { Section, SectionSearchBar } from "@/components/appearance/SectionShell";
+import { Section } from "@/components/appearance/SectionShell";
 import { SectionSearchContext, matchesSearch } from "@/lib/sectionSearch";
 import { NavMenuSection } from "@/components/appearance/NavMenuSection";
 import { SavedThemesSection } from "@/components/appearance/SavedThemesSection";
@@ -154,11 +154,10 @@ export default function AppearancePage() {
   } = useSettings();
 
   // Modo simple (por defecto): solo lo importante. Lo demás, en «Opciones avanzadas».
-  const [advanced, setAdvanced] = useState(() => {
-    try { return localStorage.getItem("cp_appearance_advanced") === "true"; } catch { return false; }
-  });
+  // Siempre abre en lo esencial; el resto, con el enlace del final de la página
+  const [advanced, setAdvanced] = useState(false);
   const toggleAdvanced = () => setAdvanced((v) => {
-    try { localStorage.setItem("cp_appearance_advanced", String(!v)); } catch { /* ignore */ }
+    if (v) window.scrollTo({ top: 0, behavior: "smooth" });
     return !v;
   });
 
@@ -316,25 +315,6 @@ export default function AppearancePage() {
         </div>
       </motion.div>
 
-      <div className="flex items-center justify-between gap-3 mb-4">
-        <p className="text-xs text-slate-500">
-          {advanced
-            ? (es ? "Mostrando todas las opciones." : "Showing all options.")
-            : (es ? "Mostrando lo esencial." : "Showing the essentials.")}
-        </p>
-        <button type="button" onClick={toggleAdvanced} data-testid="appearance-advanced-toggle"
-          className={`px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider border transition-colors ${advanced ? "bg-slate-900 text-white border-slate-900" : "bg-white/80 text-slate-600 border-slate-200 hover:text-slate-900"}`}>
-          {advanced ? (es ? "Volver a lo esencial" : "Back to essentials") : (es ? "Opciones avanzadas" : "Advanced options")}
-        </button>
-      </div>
-      {advanced && (
-      <SectionSearchBar
-        value={searchQuery}
-        onChange={setSearchQuery}
-        placeholder={es ? "Buscar función… (ej: fuente, color, menú, tema, tutorial)" : "Search feature… (e.g. font, color, menu, theme)"}
-        testId="appearance-search-input"
-      />
-      )}
 
       <SectionSearchContext.Provider value={searchQuery}>
       <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-6">
@@ -1066,6 +1046,14 @@ export default function AppearancePage() {
           resetCustomStatuses={resetCustomStatuses}
         />
         )}
+
+        <div className="flex justify-center pt-2">
+          <button type="button" onClick={toggleAdvanced} data-testid="appearance-advanced-toggle"
+            className="text-xs font-bold text-slate-500 hover:text-slate-800 underline underline-offset-4">
+            {advanced ? (es ? "Mostrar menos opciones" : "Show fewer options")
+              : (es ? "Más opciones (temas guardados, menú, tutorial…)" : "More options (saved themes, menu, tutorial…)")}
+          </button>
+        </div>
 
       </motion.div>
       </SectionSearchContext.Provider>
