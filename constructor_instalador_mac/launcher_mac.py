@@ -167,6 +167,251 @@ def web_gui() -> int | None:
                             version=version, start_server=start_server, stop_server=stop_server)
 
 
+# ── instalacion con doble clic (desde el .dmg) ─────────────────────────
+# Si la app se abre desde fuera de Aplicaciones (el .dmg, Descargas…), se instala sola:
+# se copia a /Applications (o ~/Applications si no hay permiso), se quita la cuarentena,
+# se pone en el Dock, se expulsa el .dmg y se abre la app instalada. Los datos del cliente
+# viven en ~/Library/Application Support, asi que reinstalar o actualizar no los toca.
+APP_NAME = "Cinema Reservas.app"
+MAC_STEPS = ["Copiar a Aplicaciones", "Autorizar la app (sin avisos la próxima vez)",
+             "Añadir al Dock", "Abrir Cinema Reservas"]
+DMG_VOLUME = Path("/Volumes/Cinema Reservas")
+
+
+def this_bundle() -> Path | None:
+    try:
+        app = Path(sys.executable).resolve().parents[2]
+        return app if app.suffix == ".app" else None
+    except Exception:
+        return None
+
+
+def is_installed_copy(app: Path | None = None) -> bool:
+    app = app or this_bundle()
+    if app is None:
+        return True                                   # sin empaquetar (desarrollo)
+    p = str(app)
+    dirs = [Path("/Applications"), Path.home() / "Applications"]
+    if os.environ.get("CP_MAC_INSTALL_DIR"):          # pruebas: carpeta de instalacion falsa
+        dirs.append(Path(os.environ["CP_MAC_INSTALL_DIR"]))
+    return any(p.startswith(str(d) + "/") for d in dirs)
+
+
+def install_target() -> Path:
+    if os.environ.get("CP_MAC_INSTALL_DIR"):          # pruebas
+        return Path(os.environ["CP_MAC_INSTALL_DIR"]) / APP_NAME
+    apps = Path("/Applications")
+    if os.access(apps, os.W_OK):
+        return apps / APP_NAME
+    home_apps = Path.home() / "Applications"
+    home_apps.mkdir(exist_ok=True)
+    return home_apps / APP_NAME
+
+
+def bundle_version(app: Path) -> str:
+    try:
+        import plistlib
+        return str(plistlib.loads((app / "Contents" / "Info.plist").read_bytes()).get("CFBundleShortVersionString", ""))
+    except Exception:
+        return ""
+
+
+def _du_mb(p: Path) -> float:
+    total = 0
+    for root, _, files in os.walk(p):
+        for f in files:
+            try:
+                total += os.lstat(os.path.join(root, f)).st_size
+            except OSError:
+                pass
+    return total / 1048576
+
+
+def dock_has(app: Path) -> bool:
+    r = subprocess.run(["defaults", "read", "com.apple.dock", "persistent-apps"], capture_output=True, text=True)
+    url = app.as_uri()
+    return url in r.stdout or url.replace("%20", " ") in r.stdout
+
+
+def add_to_dock(app: Path) -> bool:
+    """Añade la app al Dock (si ya esta, no la duplica)."""
+    if dock_has(app):
+        return False
+    tile = ("<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key>"
+            "<string>%s/</string><key>_CFURLStringType</key><integer>15</integer></dict></dict></dict>"
+            % app.as_uri())
+    subprocess.run(["defaults", "write", "com.apple.dock", "persistent-apps", "-array-add", tile], check=False)
+    subprocess.run(["killall", "Dock"], check=False)
+    return True
+
+
+def mac_install(dest: Path, step, progress, log, dock: bool = True) -> None:
+    """Copia este .app a dest (reemplazando una version anterior) y lo deja listo."""
+    src = this_bundle()
+    if src is None:
+        raise RuntimeError("Esta copia no es una app empaquetada.")
+    step(0)
+    log("Instalando en %s" % dest.parent)
+    exe = str(dest / "Contents" / "MacOS" / "CinemaReservas")
+    if dest.exists():                                 # version anterior abierta: cerrarla
+        log("Cerrando la versión anterior…")
+        stop_server()
+        subprocess.run(["pkill", "-f", exe], check=False)
+        time.sleep(0.8)
+        subprocess.run(["pkill", "-9", "-f", exe], check=False)
+    tmp = dest.with_name(dest.name + ".nuevo")
+    shutil.rmtree(tmp, ignore_errors=True)
+    total = max(1.0, _du_mb(src))
+    proc = subprocess.Popen(["ditto", str(src), str(tmp)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    while proc.poll() is None:
+        progress(min(68.0, 68.0 * _du_mb(tmp) / total))
+        time.sleep(0.25)
+    if proc.returncode != 0:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise RuntimeError("No se pudo copiar la app: " + (proc.stderr.read() or b"").decode(errors="ignore")[-300:])
+    shutil.rmtree(dest, ignore_errors=True)           # cambio rapido: si algo fallo, queda la vieja
+    tmp.rename(dest)
+    progress(72)
+    log("Copiada (%d MB)." % total)
+
+    step(1)
+    subprocess.run(["xattr", "-dr", "com.apple.quarantine", str(dest)], check=False)
+    log("Autorizada: macOS no volverá a preguntar al abrirla.")
+    progress(82)
+
+    step(2)
+    if dock:
+        log("Añadida al Dock." if add_to_dock(dest) else "Ya estaba en el Dock.")
+    progress(94)
+    step(3)
+    progress(100)
+    log("Listo.")
+
+
+def relaunch_installed(dest: Path) -> None:
+    """Cuando este proceso termine: abre la app instalada y expulsa el .dmg."""
+    import shlex
+    q = shlex.quote
+    eject = ""
+    if DMG_VOLUME.exists() and (DMG_VOLUME / APP_NAME).exists() and not str(dest).startswith(str(DMG_VOLUME)):
+        eject = "hdiutil detach %s -quiet || hdiutil detach %s -force -quiet" % (q(str(DMG_VOLUME)), q(str(DMG_VOLUME)))
+    # pruebas: "open" no pasa las variables de entorno, asi que se ejecuta directo
+    run = (q(str(dest / "Contents" / "MacOS" / "CinemaReservas")) + " >/dev/null 2>&1 &"
+           if os.environ.get("CP_MAC_INSTALL_DIR") else "open " + q(str(dest)))
+    script = ("while kill -0 %d 2>/dev/null; do sleep 0.2; done; %s sleep 2; %s"
+              % (os.getpid(), run + (" " if run.endswith("&") else ";"), eject))
+    subprocess.Popen(["/bin/sh", "-c", script], start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+class MacSetupApi:
+    """Pantalla de instalacion (la misma web de Windows) para el doble clic en Mac."""
+
+    def __init__(self):
+        self._win = None
+        self._busy = False
+        self._dest = install_target()
+
+    def init(self):
+        need = int(_du_mb(this_bundle())) if this_bundle() else 0
+        try:
+            free = int(shutil.disk_usage(self._dest.parent).free / 1048576)
+        except Exception:
+            free = 0
+        return {"view": "setup", "platform": "mac", "version": version(), "path": str(self._dest),
+                "steps": MAC_STEPS, "installed": bundle_version(self._dest) if self._dest.exists() else "",
+                "needMB": need, "freeMB": free, "autoStart": True,
+                "desktopExists": True}
+
+    def install(self, options=None):
+        if self._busy:
+            return False
+        self._busy = True
+        w, opts = self._win, dict(options or {})
+
+        def progress(v):
+            w.push(throttle=0 if v >= 100 else 0.05, pct=v)
+
+        def run():
+            try:
+                mac_install(self._dest, lambda i: w.push(step=i), progress, lambda s: w.push(log=s),
+                            dock=opts.get("desktop", True))
+                self._busy = False
+                w.push(phase="done", autoOpen=bool(opts.get("open", True)))
+                if opts.get("open", True):
+                    threading.Timer(1.4, self.open_app).start()
+            except Exception as e:
+                import traceback
+                self._busy = False
+                w.push(log=traceback.format_exc())
+                w.push(phase="error", error=str(e)[:400])
+
+        threading.Thread(target=run, daemon=True).start()
+        return True
+
+    def open_app(self):
+        relaunch_installed(self._dest)
+        self._win.close()
+
+    def copy(self, text):
+        subprocess.run(["pbcopy"], input=str(text).encode("utf-8"))
+
+    def minimize(self):
+        self._win.minimize()
+
+    def close(self):
+        if not self._busy:
+            self._win.close()
+
+
+def setup_gui() -> int | None:
+    """Instalador con doble clic. None si la interfaz web no esta disponible."""
+    sys.path.insert(0, str(BUNDLE))
+    try:
+        import webui
+        if not webui.available():
+            return None
+    except Exception:
+        return None
+    api = MacSetupApi()
+    api._win = webui.Window(api, "setup", 920, 640, "Instalar Cinema Reservas")
+    api._win.can_close = lambda: not api._busy
+    webui.start()
+    return 0
+
+
+def installtest(out_dir: str) -> int:
+    """Prueba del instalador sin ventana (workflow de GitHub): instala en una carpeta,
+    comprueba la copia, la autorizacion y el Dock."""
+    import json as _json
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    dest = install_target()
+    pasos, logs = [], []
+    res = {"destino": str(dest)}
+    try:
+        mac_install(dest, pasos.append, lambda v: None, logs.append, dock=True)
+        res["pasos"] = pasos
+        res["copiada"] = (dest / "Contents" / "MacOS" / "CinemaReservas").exists()
+        res["version"] = bundle_version(dest)
+        q = subprocess.run(["xattr", "-p", "com.apple.quarantine", str(dest)], capture_output=True)
+        res["sin_cuarentena"] = q.returncode != 0
+        res["en_dock"] = dock_has(dest)
+        res["reinstalar"] = (mac_install(dest, lambda i: None, lambda v: None, logs.append, dock=True) is None
+                             and dest.exists() and not dest.with_name(dest.name + ".nuevo").exists())
+        res["un_solo_icono"] = subprocess.run(["defaults", "read", "com.apple.dock", "persistent-apps"],
+                                              capture_output=True, text=True).stdout.count(dest.as_uri()) == 1
+    except Exception as e:
+        res["error"] = repr(e)
+    res["log"] = logs
+    res["ok"] = all(res.get(k) for k in ("copiada", "sin_cuarentena", "en_dock", "reinstalar", "un_solo_icono")) \
+        and res.get("version") == version() and pasos == [0, 1, 2, 3]
+    (out / "instalacion.json").write_text(_json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(_json.dumps(res, ensure_ascii=False, indent=2))
+    print("RESULTADO INSTALACION:", "OK" if res["ok"] else "FALLO", flush=True)
+    return 0 if res["ok"] else 1
+
+
 def selftest() -> int:
     sys.path.insert(0, str(BUNDLE))
     import license_core  # noqa: F401
@@ -426,6 +671,19 @@ def main() -> int:
         return selftest()
     if arg == "--uitest":
         return uitest(sys.argv[2] if len(sys.argv) > 2 else "/tmp/cr_uitest")
+    if arg == "--installtest":
+        return installtest(sys.argv[2] if len(sys.argv) > 2 else "/tmp/cr_installtest")
+    # Doble clic desde el .dmg (o desde fuera de Aplicaciones): instalarse y abrir la copia
+    # instalada. Si la interfaz web no esta, se sigue como antes (abrir desde donde este).
+    if (arg == "" or arg.startswith("-psn")) and not is_installed_copy() \
+            and not os.environ.get("CP_NO_SELF_INSTALL"):
+        try:
+            r = setup_gui()
+            if r is not None:
+                return r
+        except Exception:
+            import traceback
+            traceback.print_exc()
     try:
         r = web_gui()
         if r is not None:

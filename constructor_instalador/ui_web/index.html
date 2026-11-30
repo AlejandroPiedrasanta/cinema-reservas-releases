@@ -91,7 +91,8 @@ let S = {};
 const setupMode = (s) => (!s.installed ? "install" : s.installed === s.version ? "reinstall" : "update");
 const SETUP_TXT = {
   install:   { verb: "Instalar",   title: "Todo listo para instalar", done: "¡Instalación completa!",
-               desc: "Se instala en tu usuario con Python y todas las librerías incluidas. No pide permisos de administrador." },
+               desc: IS_MAC ? "Se copia a Aplicaciones con Python y todas las librerías incluidas, queda en el Dock y se abre sola."
+                            : "Se instala en tu usuario con Python y todas las librerías incluidas. No pide permisos de administrador." },
   update:    { verb: "Actualizar", title: "Lista la actualización", done: "¡Actualización completa!",
                desc: "Se reemplaza el programa por la versión nueva. Tus reservas, socios, respaldos y licencia se conservan." },
   reinstall: { verb: "Reinstalar", title: "Ya tienes esta versión", done: "¡Reinstalación completa!",
@@ -108,12 +109,12 @@ views.setup = {
       <div class="flex flex-wrap gap-2">
         <span class="badge text-fg/90">${ic("sparkles", "size-3.5 text-brand")} ${setupMode(s) === "update"
           ? `v${esc(s.installed)} ${ic("arrow", "size-3")} v${esc(s.version)}` : "v" + esc(s.version)}</span>
-        <span class="badge">${ic("shield", "size-3.5")} Sin permisos de administrador</span>
+        <span class="badge">${ic("shield", "size-3.5")} ${IS_MAC ? "Se instala en Aplicaciones" : "Sin permisos de administrador"}</span>
         <span class="badge">${ic("wifiOff", "size-3.5")} No necesita internet</span>
       </div>
       <h1 class="mt-4 font-display text-[40px] leading-[1.05] font-semibold tracking-[-0.035em]">
         ${SETUP_TXT[setupMode(s)].verb} <span class="text-gradient">Cinema Reservas</span></h1>
-      <p class="mt-2 text-[15px] text-muted">Gestor de reservas de eventos, 100% local en tu PC. Todo incluido.</p>
+      <p class="mt-2 text-[15px] text-muted">Gestor de reservas de eventos, 100% local en tu ${IS_MAC ? "Mac" : "PC"}. Todo incluido.</p>
     </div>
 
     <div class="mt-6 grid min-h-0 flex-1 grid-cols-5 gap-4">
@@ -134,7 +135,8 @@ views.setup = {
           <div id="st-facts" class="x-facts">
             ${[["terminal", "Python 3.12", "incluido"],
                ["drive", "Base de datos", "local, sin internet"],
-               ["shield", setupMode(s) === "install" ? "Desinstalable" : "Tus datos", setupMode(s) === "install" ? "desde Windows" : "se conservan"]]
+               setupMode(s) !== "install" ? ["shield", "Tus datos", "se conservan"]
+                 : IS_MAC ? ["shield", "En el Dock", "listo para abrir"] : ["shield", "Desinstalable", "desde Windows"]]
               .map(([i, a, b]) => `<div class="x-fact">${ic(i, "size-4 text-brand")}<div><b>${a}</b><span>${b}</span></div></div>`).join("")}
           </div>
           <div id="st-live" class="x-live" hidden>
@@ -145,7 +147,7 @@ views.setup = {
           <div id="st-opts" class="mt-4 space-y-2.5">
             <label class="flex cursor-pointer items-center gap-2.5 text-[13.5px] text-fg/85 select-none">
               <input id="opt-desktop" type="checkbox" checked class="size-4 cursor-pointer accent-[#a78bfa]">
-              Crear acceso directo en el escritorio</label>
+              ${IS_MAC ? "Añadir al Dock" : "Crear acceso directo en el escritorio"}</label>
             <label class="flex cursor-pointer items-center gap-2.5 text-[13.5px] text-fg/85 select-none">
               <input id="opt-open" type="checkbox" checked class="size-4 cursor-pointer accent-[#a78bfa]">
               Abrir Cinema Reservas al terminar</label>
@@ -288,7 +290,9 @@ views.setup = {
         $("#st-stepno").textContent = "Terminado";
         $("#st-now").textContent = "Todo instalado y verificado.";
         title.innerHTML = `<span class="x-done-ic">${ic("check", "size-4")}</span>` + esc(SETUP_TXT[this.mode || "install"].done);
-        const donde = (this.opts && this.opts.desktop === false) ? "en el menú Inicio" : "en tu escritorio y en el menú Inicio";
+        const sinIcono = this.opts && this.opts.desktop === false;
+        const donde = IS_MAC ? (sinIcono ? "en Aplicaciones" : "en Aplicaciones y en el Dock")
+                             : (sinIcono ? "en el menú Inicio" : "en tu escritorio y en el menú Inicio");
         if (p.autoOpen) {
           btn.disabled = true; btn.innerHTML = spin() + " Abriendo Cinema Reservas…";
           desc.textContent = `Cinema Reservas ya está ${donde}. Se abre en un momento…`;

@@ -8,7 +8,12 @@ Un `.dmg` por tipo de Mac:
 - `CinemaReservas-<version>-arm64.dmg`  → Mac con chip Apple (M1/M2/M3/M4)
 - `CinemaReservas-<version>-x86_64.dmg` → Mac con Intel
 
-Al abrirlo se ve una ventana con el icono y una flecha hacia **Aplicaciones** (arrastrar y listo).
+Al abrirlo se ve una ventana con el icono y una flecha hacia **Aplicaciones**.
+**Doble clic en la app = instalar:** si la app se abre desde fuera de Aplicaciones (el .dmg, Descargas…),
+muestra la misma pantalla de instalación que en Windows y sola: se copia a `/Applications`
+(o `~/Applications` si no hay permiso), quita la cuarentena (no vuelve a preguntar), se pone en el Dock,
+expulsa el .dmg, se cierra y abre la app instalada. Arrastrar a Aplicaciones también sigue sirviendo.
+Prueba sin ventana: `CinemaReservas --installtest <carpeta>` (con `CP_MAC_INSTALL_DIR` para instalar en otra carpeta).
 Todo va dentro del `.app` (Python, servidor, pantallas): no necesita internet para instalar.
 
 Al abrir la app por primera vez pide la **licencia** (misma pantalla que en Windows). Despues arranca

@@ -68,6 +68,28 @@ jobs:
           APP="constructor_instalador_mac/dist/Cinema Reservas.app/Contents/MacOS/CinemaReservas"
           "$APP" --uitest "$RUNNER_TEMP/uitest" 2>&1 | tee "$RUNNER_TEMP/uitest.log"
           test "${PIPESTATUS[0]}" -eq 0
+      - name: Prueba de instalacion con doble clic (Aplicaciones + Dock + abrir)
+        run: |
+          APP="constructor_instalador_mac/dist/Cinema Reservas.app"
+          export CP_MAC_INSTALL_DIR="$RUNNER_TEMP/Aplicaciones"
+          mkdir -p "$CP_MAC_INSTALL_DIR"
+          # 1) sin ventana: copia, autorizacion, Dock, reinstalar sin duplicar
+          "$APP/Contents/MacOS/CinemaReservas" --installtest "$RUNNER_TEMP/uitest"
+          # 2) como el cliente: abrir la app sin argumentos -> se instala sola y abre la copia instalada
+          rm -rf "$CP_MAC_INSTALL_DIR/Cinema Reservas.app"
+          "$APP/Contents/MacOS/CinemaReservas" > "$RUNNER_TEMP/instalador.log" 2>&1 &
+          DEST_EXE="$CP_MAC_INSTALL_DIR/Cinema Reservas.app/Contents/MacOS/CinemaReservas"
+          sleep 4; screencapture -x "$RUNNER_TEMP/uitest/3-instalador-mac.png" || true
+          OK=0
+          for i in $(seq 1 90); do
+            if [ -x "$DEST_EXE" ] && pgrep -f "$DEST_EXE" >/dev/null && ! pgrep -f "dist/Cinema Reservas.app" >/dev/null; then OK=1; break; fi
+            sleep 1
+          done
+          sleep 4; screencapture -x "$RUNNER_TEMP/uitest/4-app-instalada-abierta.png" || true
+          pkill -f "$DEST_EXE" || true; pkill -f "dist/Cinema Reservas.app" || true
+          cat "$RUNNER_TEMP/instalador.log" | tail -20
+          [ "$OK" = "1" ] && echo "RESULTADO DOBLE CLIC: OK (instalada, instalador cerrado, app abierta)" \
+            || { echo "RESULTADO DOBLE CLIC: FALLO"; exit 1; }
       - name: Captura del instalador (.dmg abierto en Finder)
         if: always()
         continue-on-error: true

@@ -1,22 +1,26 @@
-CINEMA RESERVAS PARA MAC — SI DICE QUE «NO SE PUEDE ABRIR»
+CINEMA RESERVAS PARA MAC
 
+INSTALAR: haz doble clic en «Cinema Reservas». Se copia sola a Aplicaciones,
+queda en el Dock, se cierra el instalador y se abre la app. (Arrastrarla a
+Aplicaciones también funciona.)
+
+SI DICE QUE «NO SE PUEDE ABRIR»
 La primera vez, macOS puede avisar que no puede verificar al desarrollador.
-La app es segura; solo hay que autorizarla UNA VEZ:
+La app es segura; solo hay que autorizarla UNA VEZ (después ya no pregunta):
 
-1) Arrastra «Cinema Reservas» a la carpeta Aplicaciones.
-2) Ábrela con doble clic. Si sale el aviso, pulsa «Aceptar» o «Listo».
+1) Haz doble clic en «Cinema Reservas». Si sale el aviso, pulsa «Aceptar» o «Listo».
 
 macOS 15 (Sequoia) o más nuevo:
-3) Abre  Ajustes del Sistema → Privacidad y seguridad.
-4) Baja hasta «Seguridad»: verás «Se bloqueó Cinema Reservas…».
+2) Abre  Ajustes del Sistema → Privacidad y seguridad.
+3) Baja hasta «Seguridad»: verás «Se bloqueó Cinema Reservas…».
    Pulsa «Abrir igualmente» y escribe tu contraseña de la Mac.
-5) Vuelve a abrir la app y pulsa «Abrir».
+4) Vuelve a hacer doble clic en la app y pulsa «Abrir».
 
 macOS 14 (Sonoma) o anterior:
-3) En Aplicaciones, haz clic derecho (o Control + clic) sobre la app → «Abrir».
-4) En el aviso, pulsa «Abrir».
+2) Haz clic derecho (o Control + clic) sobre la app → «Abrir».
+3) En el aviso, pulsa «Abrir».
 
-Plan B (Terminal, cualquier macOS):
+Plan B (Terminal, cualquier macOS), después de arrastrarla a Aplicaciones:
    xattr -cr "/Applications/Cinema Reservas.app"
 Después ábrela normalmente.
 
