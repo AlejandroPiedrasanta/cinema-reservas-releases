@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback, memo } from "react";
 import { createPortal } from "react-dom";
-import { createReservation, updateReservation, getSocios, getReservations } from "@/lib/api";
+import { api, createReservation, updateReservation, getSocios, getReservations } from "@/lib/api";
 import {
   ArrowLeft, X, Sparkles, User, Phone, Mail, Calendar as CalIcon, Clock, MapPin,
   Users, DollarSign, Package, StickyNote, PartyPopper, Heart, Cake, Briefcase,
@@ -211,6 +211,27 @@ export default function ReservationForm({ reservation, onClose, onSaved }) {
     setForm({ ...originalRef.current });
     toast({ title: "Cambios descartados" });
   };
+
+  // Paquetes del programa Comprobantes (si está conectado): los mismos nombres y precios en los dos
+  const [compPackages, setCompPackages] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    api.get("/comprobantes/paquetes").then((r) => { if (alive) setCompPackages(r.data?.paquetes || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const packages = useMemo(() => {
+    if (!compPackages.length) return PACKAGES;
+    const list = [PACKAGES[0], ...compPackages.map((p) => ({ key: p.nombre, label: p.nombre, icon: Package, price: p.precio, incluye: p.incluye }))];
+    const cur = form.package_type || "";
+    if (cur && !list.some((p) => p.key.toLowerCase() === cur.toLowerCase())) list.push({ key: cur, label: cur, icon: Package });
+    return list;
+  }, [compPackages, form.package_type]);
+  const pickPackage = (pk) => setForm((x) => ({
+    ...x, package_type: pk.key,
+    // con precio de Comprobantes: llena el total si está vacío o era el precio de otro paquete
+    ...(pk.price && (!Number(x.total_amount) || compPackages.some((p) => Number(p.precio) === Number(x.total_amount)))
+      ? { total_amount: String(pk.price) } : {}),
+  }));
 
   // Lock body scroll while modal open
   useEffect(() => {
@@ -606,21 +627,26 @@ export default function ReservationForm({ reservation, onClose, onSaved }) {
               <motion.div variants={ITEM}>
                 <RLabel>Paquete</RLabel>
                 <div className="flex flex-wrap gap-2">
-                  {PACKAGES.map((pk) => {
-                    const on = (form.package_type || "") === pk.key; const PkIcon = pk.icon;
+                  {packages.map((pk) => {
+                    const on = (form.package_type || "").toLowerCase() === pk.key.toLowerCase(); const PkIcon = pk.icon;
                     return (
                       <motion.button key={pk.key || "none"} type="button" whileTap={{ scale: 0.95 }}
-                        onClick={() => setForm((x) => ({ ...x, package_type: pk.key }))} data-testid={`package-${pk.key || "none"}`}
+                        onClick={() => pickPackage(pk)} data-testid={`package-${pk.key || "none"}`}
+                        title={pk.incluye?.length ? pk.incluye.join(" · ") : undefined}
                         className={`relative px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${on ? "border-transparent text-white" : "border-slate-200 text-slate-500 hover:border-slate-300 bg-white"}`}>
                         {on && <motion.span layoutId="rf-pkg-pill" className="absolute inset-0 rounded-xl" style={{ background: evCfg.fg }} transition={{ type: "spring", stiffness: 500, damping: 34 }} />}
-                        <span className="relative z-10 flex items-center gap-1.5"><PkIcon size={13} /> {pk.label}</span>
+                        <span className="relative z-10 flex items-center gap-1.5"><PkIcon size={13} /> {pk.label}
+                          {pk.price ? <span className={`font-black ${on ? "text-white/80" : "text-slate-400"}`}>{currencySymbol}{Number(pk.price).toLocaleString()}</span> : null}</span>
                       </motion.button>
                     );
                   })}
                 </div>
                 <select value={form.package_type} onChange={set("package_type")} data-testid="input-package" className="hidden">
-                  {PACKAGES.map((pk) => <option key={pk.key || "none"} value={pk.key}>{pk.label}</option>)}
+                  {packages.map((pk) => <option key={pk.key || "none"} value={pk.key}>{pk.label}</option>)}
                 </select>
+                {compPackages.length > 0 && (
+                  <p className="mt-1.5 text-[11px] font-semibold text-slate-400">Paquetes y precios de tu programa Comprobantes. Al guardar, Comprobantes arma el comprobante con la foto del pago.</p>
+                )}
               </motion.div>
 
               {/* Equipo de trabajo */}

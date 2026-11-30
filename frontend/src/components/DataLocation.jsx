@@ -97,7 +97,7 @@ export default function DataLocation({ compact = false }) {
     <>
       {/* Compacta: dentro de la tarjeta «En esta PC» de Base de Datos */}
       {compact ? (
-        <div className="mt-3 pt-3 border-t border-slate-100" data-testid="data-location-card" onClick={(e) => e.stopPropagation()}>
+        <div className="mt-3 pt-3 border-t border-slate-100" data-testid="data-location-compact" onClick={(e) => e.stopPropagation()}>
           <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
             <FolderOpen size={12} /> Carpeta de tus datos
           </p>

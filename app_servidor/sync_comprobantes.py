@@ -212,8 +212,15 @@ def _canon_reserva(r):
     return c
 
 
+def _evento_reservas(evento):
+    """Comprobantes llama «XV años» a lo que en Reservas es «Quinceañera»."""
+    e = _txt(evento)
+    return "Quinceañera" if e.lower().startswith("xv") else e
+
+
 def _canon_cliente(f):
     c = {k: _txt(f[col]) for k, col in A_CLIENTE.items() if k != "total"}
+    c["evento"] = _evento_reservas(c["evento"])
     c["fecha"] = c["fecha"][:10]
     c["total"] = _num(f["total"])
     c["pagado"] = _num(f["pagado"])
@@ -233,6 +240,27 @@ def _servicios_texto(servicios_json):
             lineas.append(it.strip())
     lineas = [l for l in lineas if l]
     return ("Servicios (Comprobantes):\n- " + "\n- ".join(lineas)) if lineas else ""
+
+
+def leer_paquetes() -> dict:
+    """Paquetes y eventos que publica Comprobantes (vacio si no esta o no hay)."""
+    ruta = ruta_historial()
+    if not ruta.is_file():
+        return {"paquetes": [], "eventos": []}
+    try:
+        con = sqlite3.connect(f"file:{ruta}?mode=ro", uri=True, timeout=2)
+        try:
+            f = con.execute("SELECT valor FROM sincronizacion WHERE clave='paquetes'").fetchone()
+        finally:
+            con.close()
+        d = json.loads(f[0]) if f and f[0] else {}
+    except Exception:
+        d = {}
+    paquetes = [{"nombre": _txt(p.get("nombre")), "precio": _num(p.get("precio")),
+                 "incluye": [" ".join(_txt(x) for x in (i[:2] if isinstance(i, list) else [i]) if _txt(x))
+                             for i in p.get("incluye") or []]}
+                for p in d.get("paquetes") or [] if _txt(p.get("nombre"))]
+    return {"paquetes": paquetes, "eventos": [_evento_reservas(e) for e in d.get("eventos") or []]}
 
 
 # ── historial.db ──────────────────────────────────────────
@@ -378,6 +406,65 @@ async def _adjuntar_recibos(db, oid, reserva, pagos):
     return len(nuevos)
 
 
+# ── fotos del pago: Reservas -> Comprobantes ──────────────
+
+def _carpeta_fotos() -> Path:
+    """Junto a historial.db: ahí quedan las fotos del pago que vienen de Reservas."""
+    return ruta_historial().parent / "fotos_de_reservas"
+
+
+async def _bytes_recibo(db, oid, recibo):
+    if recibo.get("archivo"):
+        p = archivo_recibo(recibo["archivo"])
+        if p is not None and p.is_file():
+            return await asyncio.to_thread(p.read_bytes)
+    r = await db.reservations.find_one({"_id": oid}, {"receipt_images": 1})
+    for x in (r or {}).get("receipt_images") or []:
+        if x.get("id") == recibo.get("id") and x.get("data"):
+            try:
+                return base64.b64decode(x["data"])
+            except (ValueError, TypeError):
+                return None
+    return None
+
+
+async def _exportar_fotos(db, con, r, cliente_id) -> int:
+    """Las fotos del pago subidas en Reservas (las que no vinieron de Comprobantes) se ponen como
+    imagen de los pagos del cliente que todavía no tienen comprobante, en orden. Así en
+    Comprobantes cada pago muestra su foto. No se inventan pagos: si no hay pago libre, se espera."""
+    propias = [x for x in (r.get("receipt_images") or [])
+               if x.get("comprobante_pago_id") is None and x.get("id")]
+    if not propias:
+        return 0
+    libres = con.execute("SELECT id FROM pagos WHERE cliente_id=? AND (comprobante IS NULL OR comprobante='')"
+                         " ORDER BY id", (cliente_id,)).fetchall()
+    hechos = 0
+    for rec, pago in zip(propias, libres):
+        datos = await _bytes_recibo(db, r["_id"], rec)
+        if not datos or len(datos) > MAX_RECIBO:
+            continue
+        ext = Path(_txt(rec.get("filename"))).suffix.lower()
+        if ext not in (".jpg", ".jpeg", ".png"):
+            ext = ".png" if "png" in _txt(rec.get("content_type")) else ".jpg"
+        carpeta = _carpeta_fotos()
+        destino = carpeta / ("reserva-%s-%s%s" % (str(r["_id"])[-6:], _txt(rec["id"])[:8], ext))
+        try:
+            await asyncio.to_thread(carpeta.mkdir, parents=True, exist_ok=True)
+            await asyncio.to_thread(destino.write_bytes, datos)
+            # en Reservas la foto queda como archivo (no base64) y marcada como «ya enviada»
+            campos = rec if rec.get("archivo") else await asyncio.to_thread(_guardar_imagen, datos, ext)
+        except OSError:
+            continue
+        con.execute("UPDATE pagos SET comprobante=? WHERE id=?", (str(destino), pago["id"]))
+        nuevo = {k: v for k, v in rec.items() if k != "data"}
+        nuevo.update({"archivo": campos.get("archivo"), "url": campos.get("url"), "size": campos.get("size", len(datos)),
+                      "filename": destino.name, "comprobante_pago_id": pago["id"]})
+        await db.reservations.update_one({"_id": r["_id"]}, {"$pull": {"receipt_images": {"id": rec["id"]}}})
+        await db.reservations.update_one({"_id": r["_id"]}, {"$push": {"receipt_images": nuevo}})
+        hechos += 1
+    return hechos
+
+
 # ── sincronizacion ────────────────────────────────────────
 
 async def sincronizar(db) -> int:
@@ -433,8 +520,10 @@ async def conectar(db, encender: bool) -> dict:
                 _poner_ajuste(con, "conectado", "1" if encender else "0")
                 con.commit()
     estado.update(conectado=encender, activo=encender)
-    n = await sincronizar(db) if encender else 0
-    estado["cambios"] += n
+    if encender:
+        # al encender se pasan TODAS las reservas (también las que estaban desligadas)
+        r = await resincronizar(db)
+        return {k: v for k, v in r.items() if k != "hechos"}
     return estado
 
 
@@ -495,6 +584,7 @@ async def _pasada(db, con) -> int:
             _escribir_cliente(con, f["id"], m, cc)
             cambios += 1
         cambios += await _adjuntar_recibos(db, r["_id"], r, pagos.get(f["id"], []))
+        cambios += await _exportar_fotos(db, con, r, f["id"])
 
     # 2) reservas enlazadas cuyo cliente ya no existe: desligar
     religados = set()
@@ -542,6 +632,8 @@ async def _pasada(db, con) -> int:
         con.execute("UPDATE clientes SET reserva_id=? WHERE id=?", (rid, f["id"]))
         enlazados.add(rid)
         cambios += 1 + await _adjuntar_recibos(db, oid, r, pagos.get(f["id"], []))
+        if pareja is not None and r.get("_id") is not None:
+            cambios += await _exportar_fotos(db, con, r, f["id"])
 
     # 4) reservas nuevas de Reservas -> cliente nuevo en Comprobantes
     for grupo in libres.values():
@@ -556,7 +648,7 @@ async def _pasada(db, con) -> int:
             cid = _nuevo_cliente(con, r, rid)
             await db.reservations.update_one(
                 {"_id": r["_id"]}, {"$set": {"comprobante_sync": {"cliente_id": cid, "ultimo": _canon_reserva(r)}}})
-            cambios += 1
+            cambios += 1 + await _exportar_fotos(db, con, r, cid)      # con su foto del pago
     return cambios
 
 

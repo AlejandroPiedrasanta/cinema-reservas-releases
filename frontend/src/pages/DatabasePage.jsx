@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef, memo } from "react";
 import BackupsSimple from "@/components/BackupsSimple";
 import StorageModes from "@/components/StorageModes";
 import DatabaseBanner from "@/components/DatabaseBanner";
+import ComprobantesCard from "@/components/ComprobantesCard";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -1263,6 +1264,11 @@ export default function DatabasePage() {
         {/* ── ¿Dónde se guardan tus datos? En esta PC / en la nube (o las dos) ── */}
         <motion.div variants={fadeUp}>
           <StorageModes />
+        </motion.div>
+
+        {/* ── Conexión con el programa Comprobantes ── */}
+        <motion.div variants={fadeUp} className="max-w-xl">
+          <ComprobantesCard />
         </motion.div>
 
         {/* ── Lo demás (carpeta, copias de seguridad) queda plegado para no confundir ── */}

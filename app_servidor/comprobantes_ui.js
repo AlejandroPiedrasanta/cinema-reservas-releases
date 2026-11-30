@@ -1,5 +1,5 @@
 /* Panel «Conectar con Comprobantes» en Base de Datos (lo inyecta app.py en index.html).
-   Se dibuja debajo de la tarjeta «¿Dónde guardamos tus datos?» con las mismas clases,
+   Se dibuja dentro de «Copias de seguridad y más opciones» con las mismas clases,
    así respeta el tema elegido. Habla con /api/comprobantes/*. */
 (function () {
   "use strict";
@@ -154,11 +154,14 @@
       dejarDeVigilar();
       return;
     }
-    var ancla = document.querySelector('[data-testid="data-location-card"]');
-    if (!ancla) return;
-    if (!existe || existe.previousElementSibling !== ancla) {
+    // hueco en «Copias de seguridad y más opciones» (si no está abierto, no se muestra)
+    var ancla = document.querySelector('[data-testid="comprobantes-slot"]');
+    if (!ancla) { if (existe) existe.remove(); return; }
+    if (!existe || existe.parentNode !== ancla) {
       if (existe) existe.remove();
-      ancla.insertAdjacentElement("afterend", crear());
+      var card = crear();
+      card.style.marginTop = "0";
+      ancla.appendChild(card);
       refrescar();
     }
     var padre = ancla.parentNode;

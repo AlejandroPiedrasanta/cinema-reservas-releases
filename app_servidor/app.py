@@ -1039,6 +1039,14 @@ async def comprobantes_resincronizar():
     return _estado_comprobantes({"hechos": r.get("hechos", 0)})
 
 
+@api_router.get("/comprobantes/paquetes")
+async def comprobantes_paquetes():
+    """Paquetes del programa Comprobantes (para elegirlos al crear una reserva). Solo si esta conectado."""
+    if sync_comprobantes is None or not (sync_comprobantes.estado.get("conectado")):
+        return {"paquetes": [], "eventos": []}
+    return await asyncio.to_thread(sync_comprobantes.leer_paquetes)
+
+
 @api_router.post("/comprobantes/ahora")
 async def comprobantes_ahora():
     """Lo llama Comprobantes al guardar un comprobante: sincroniza en seguida."""
@@ -7953,7 +7961,7 @@ def _inject_local_url(html: str) -> str:
     )
 
     # Inyectar URL local (+ panel «Conectar con Comprobantes» de Base de Datos)
-    extra = '<script src="/api/comprobantes/ui.js" defer></script>' if sync_comprobantes is not None else ""
+    extra = ""      # «Comprobantes» ya es una tarjeta de la propia app (antes se inyectaba comprobantes_ui.js)
     return html.replace("</head>", _LOCAL_INJECT + extra + "</head>", 1)
 
 
