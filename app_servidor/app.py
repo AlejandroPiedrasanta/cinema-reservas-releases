@@ -537,6 +537,8 @@ async def lifespan(app_instance: FastAPI):
 
     # ── Check for updates in background ──────────────────────────────────────
     asyncio.create_task(_check_for_updates())
+    # aviso de version nueva (notificacion + correo/Telegram/celular), una vez por version
+    asyncio.create_task(_update_announce_loop())
 
     # ── Recordatorios con notificación emergente del sistema ─────────────────
     _rem_task = asyncio.create_task(_reminder_loop())
@@ -2414,6 +2416,55 @@ async def _check_managed_update():
     }
 
 
+UPDATE_ANNOUNCE_EVERY_S = 6 * 3600
+
+
+async def _announce_update_once() -> dict:
+    """Si hay una version nueva publicada y aun no se aviso de ESA version: notificacion del
+    sistema + correo / Telegram / celular (los canales que el cliente configuro en Recordatorios).
+    Devuelve lo que hizo (para pruebas)."""
+    if not _is_managed_install():
+        return {"skipped": "no es una instalacion gestionada"}
+    await _check_managed_update()
+    st = _update_status
+    v = st.get("remote_version", "")
+    if not (st.get("has_update") and v):
+        return {"has_update": False}
+    settings = await db.app_settings.find_one({}, {"_id": 0}) or {}
+    if settings.get("update_notified_version") == v:
+        return {"has_update": True, "already_notified": v}
+    title = "Nueva versión %s de Cinema Reservas" % v
+    lines = ["Ya está disponible la versión %s (tienes la %s)." % (v, _local_version),
+             "Para instalarla: abre Cinema Reservas → Ajustes → Actualizaciones → Instalar.",
+             "Tus reservas, socios y respaldos se conservan."]
+    out = {"has_update": True, "version": v}
+    try:
+        res = await asyncio.to_thread(notificador.notify, title, lines[:2], "actualizacion", False)
+        out["sistema"] = "ok" if res.get("ok") else res.get("error", "error")
+    except Exception as e:
+        out["sistema"] = str(e)[:120]
+    channels = _remote_channels(settings)
+    if channels:
+        out.update(await _send_remote(settings, channels, title, lines,
+                                      subject="Nueva versión de Cinema Reservas: %s" % v, icon="✨"))
+    await db.app_settings.update_one({}, {"$set": {"update_notified_version": v}}, upsert=True)
+    if _using_embedded:
+        asyncio.create_task(_save_embedded_data())
+    logger.info("Aviso de actualizacion %s enviado: %s" % (v, out))
+    return out
+
+
+async def _update_announce_loop():
+    """Revisa cada 6 h si salio una version nueva y avisa una sola vez por version."""
+    await asyncio.sleep(90)                   # no competir con el arranque
+    while True:
+        try:
+            await _announce_update_once()
+        except Exception as e:
+            logger.warning(f"Aviso de actualizacion: {e}")
+        await asyncio.sleep(UPDATE_ANNOUNCE_EVERY_S)
+
+
 async def _apply_managed_update(force: bool = False, dry_run: bool = False) -> dict:
     """Descarga el instalador nuevo y lo abre. Windows: el instalador cierra la app,
     reemplaza el programa y conserva reservas y respaldos. macOS: abre el .dmg."""
@@ -3298,6 +3349,28 @@ async def get_github_version_endpoint(refresh: bool = False):
         "source": gh.get("source", "github"),
         "source_url": gh.get("notes", ""),
     }
+
+
+@api_router.get("/updates/manifest")
+async def update_manifest_endpoint(refresh: bool = False):
+    """Pantalla Actualizaciones: version publicada con su instalador ya subido (programa
+    instalado). Fuera de una instalacion gestionada no hay manifiesto (404, como antes)."""
+    if not _is_managed_install():
+        raise HTTPException(status_code=404, detail="Sin manifiesto")
+    rel = await _find_managed_release(fresh=refresh)
+    v = rel.get("version", "")
+    if not v:
+        return {"status": "not_available", "has_update": False, "local_version": _local_version}
+    return {"status": "ready", "has_update": _is_newer(v, _local_version), "local_version": _local_version,
+            "remote_version": v, "source_url": rel.get("page", ""),
+            "manifest": {"release_url": rel.get("page", ""), "release_tag": "v" + v}}
+
+
+@api_router.post("/updates/announce")
+async def announce_update_endpoint():
+    """Revisa ya si hay version nueva y, si no se aviso todavia, manda la notificacion y el
+    correo / Telegram / celular configurados."""
+    return await _announce_update_once()
 
 
 @api_router.post("/updates/dismiss")
@@ -4622,8 +4695,11 @@ async def check_github_updates():
         rel = await _find_managed_release(fresh=True)     # boton "Buscar actualizacion"
         v = rel.get("version", "")
         has = bool(v) and _is_newer(v, _local_version)
+        # remote_sha = "v<version>": la ventana de aviso solo aparece si trae un identificador
+        # (antes iba vacio y el aviso automatico nunca salia en los programas instalados)
+        tag = ("v" + v) if has else ""
         return {
-            "has_updates": has, "is_desktop": True, "remote_sha": "", "remote_sha_short": "",
+            "has_updates": has, "is_desktop": True, "remote_sha": tag, "remote_sha_short": tag,
             "local_sha": "", "local_sha_short": "", "local_version": _local_version,
             "remote_version": v, "branch": "releases", "commits_ahead": 1 if has else 0,
             "commits": ([{"sha": "v" + v, "full_sha": "", "message": "Cinema Reservas v%s" % v,
@@ -5651,8 +5727,9 @@ def _remote_channels(settings: dict) -> list:
     return out
 
 
-async def _send_remote(settings: dict, channels: list, title: str, lines: list) -> dict:
-    """Envía un recordatorio por Telegram / ntfy (celular) / correo. Devuelve {canal: ok|error}."""
+async def _send_remote(settings: dict, channels: list, title: str, lines: list,
+                       subject: str = "", icon: str = "🔔") -> dict:
+    """Envía un aviso por Telegram / ntfy (celular) / correo. Devuelve {canal: ok|error}."""
     import httpx
     import html as _html
     body = "\n".join(l for l in lines if l)
@@ -5665,7 +5742,7 @@ async def _send_remote(settings: dict, channels: list, title: str, lines: list) 
                     r = await c.post(
                         f"https://api.telegram.org/bot{settings['telegram_bot_token']}/sendMessage",
                         json={"chat_id": settings["telegram_chat_id"], "parse_mode": "HTML",
-                              "text": f"🔔 <b>{_html.escape(title)}</b>\n{_html.escape(body)}"})
+                              "text": f"{icon} <b>{_html.escape(title)}</b>\n{_html.escape(body)}"})
                     r.raise_for_status()
                 elif ch == "ntfy":
                     # JSON: admite acentos y emojis (las cabeceras HTTP no)
@@ -5680,9 +5757,9 @@ async def _send_remote(settings: dict, channels: list, title: str, lines: list) 
                     await asyncio.to_thread(_resend.Emails.send, {
                         "from": f"{company} <onboarding@resend.dev>",
                         "to": [settings["admin_email"]],
-                        "subject": f"Recordatorio: {title}",
+                        "subject": subject or f"Recordatorio: {title}",
                         "html": (f"<div style='font-family:Segoe UI,Arial,sans-serif;padding:16px'>"
-                                 f"<h2 style='margin:0 0 8px;color:#4f46e5'>🔔 {_html.escape(title)}</h2>{rows}"
+                                 f"<h2 style='margin:0 0 8px;color:#4f46e5'>{icon} {_html.escape(title)}</h2>{rows}"
                                  f"<p style='margin-top:16px;color:#94a3b8;font-size:12px'>Enviado por Cinema Reservas</p></div>"),
                     })
                 results[ch] = "ok"
