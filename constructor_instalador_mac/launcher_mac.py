@@ -479,8 +479,17 @@ def uitest(out_dir: str) -> int:
     def drive(api):
         try:
             w = api._win.w
-            time.sleep(6)
-            h1 = w.evaluate_js("document.querySelector('h1') && document.querySelector('h1').textContent")
+            # los Mac Intel de GitHub son lentos: se espera a que la ventana cargue (antes 6 s fijos)
+            h1 = None
+            for _ in range(60):
+                time.sleep(0.5)
+                try:
+                    h1 = w.evaluate_js("document.querySelector('h1') && document.querySelector('h1').textContent")
+                    if h1 and w.evaluate_js("!!document.querySelector('#lic-go')"):
+                        break
+                except Exception:
+                    pass
+            time.sleep(1)
             paso("pantalla de licencia", h1 == "Activa tu licencia", h1)
             paso("botones estilo Mac", w.evaluate_js("document.documentElement.classList.contains('is-mac')"))
             try:
