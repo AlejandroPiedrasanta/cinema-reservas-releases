@@ -10,6 +10,20 @@ param(
     [string]$Out = (Resolve-Path "$PSScriptRoot\..\..\INSTALADOR").Path
 )
 $ErrorActionPreference = "Stop"
+# Python para compilar: el primero que tenga PyInstaller + PySide6 + pywebview
+# (el "py" por defecto puede ser una version nueva sin esas librerias).
+$pyArgs = $null
+$ErrorActionPreference = "Continue"        # PowerShell 5 trata el stderr de Python como error
+foreach ($v in @("", "-3.14", "-3.13", "-3.12")) {
+    $a = @($v | Where-Object { $_ })
+    cmd /c "py $v -c ""import PyInstaller, PySide6, webview"" >nul 2>&1"
+    if ($LASTEXITCODE -eq 0) { $pyArgs = $a; break }
+}
+$ErrorActionPreference = "Stop"
+New-Item -ItemType Directory -Force $Out | Out-Null
+if ($null -eq $pyArgs) { throw "Ningun Python tiene PyInstaller/PySide6/pywebview. Instala: py -m pip install PySide6 pyinstaller pywebview" }
+function py { & py.exe @script:pyArgs @args }
+Write-Host ("Python para compilar: " + (& py.exe @pyArgs -c "import sys;print(sys.version.split()[0])"))
 $here = $PSScriptRoot
 $sys = Resolve-Path "$here\..\app_servidor"
 $work = "$here\_build"

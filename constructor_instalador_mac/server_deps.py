@@ -8,3 +8,5 @@ import bson, certifi, cryptography, dns.resolver, dotenv, httpx, mongomock_motor
 import multipart, openpyxl, pydantic, pymongo, pyzipper, resend, starlette, tzdata, uvicorn
 import fastapi, fastapi.responses, fastapi.staticfiles, starlette.middleware.cors
 import license_core, ssl_bootstrap
+# sync_comprobantes.py (tambien se copia como archivo)
+import sqlite3, unicodedata, uuid, base64, contextlib, logging

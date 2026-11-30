@@ -156,3 +156,23 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ── instalador: datos, avance en vivo, linea de pasos (CSS propio, no necesita recompilar Tailwind) ── */
+.x-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.x-facts[hidden], .x-live[hidden] { display: none; }
+.x-fact { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid rgb(255 255 255 / 0.07); background: rgb(255 255 255 / 0.025); }
+.x-fact div { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.x-fact b { font-weight: 500; font-size: 12.5px; color: rgb(245 243 250 / 0.9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.x-fact span { font-size: 11.5px; color: #6f697e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.x-live { margin-top: 16px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgb(255 255 255 / 0.07); background: rgb(0 0 0 / 0.25); }
+.x-live-line { margin-top: 6px; font-family: "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px;
+  color: #a39db3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.x-step { position: relative; }
+.x-step:not(:last-child)::after { content: ""; position: absolute; left: 22px; top: 34px; width: 1px; height: 14px;
+  background: rgb(255 255 255 / 0.1); transition: background 0.3s; }
+.x-step.is-done:not(:last-child)::after { background: rgb(16 185 129 / 0.45); }
+.x-done-ic { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: 10px; vertical-align: -4px;
+  border-radius: 9999px; background: rgb(16 185 129 / 0.15); color: #34d399; box-shadow: inset 0 0 0 1px rgb(16 185 129 / 0.35);
+  animation: x-pop 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes x-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }

@@ -66,7 +66,7 @@ def version() -> str:
 def ensure_app_files() -> None:
     """Copia app.py a la carpeta de datos (asi ROOT_DIR = esa carpeta) y crea el .env local."""
     APP_DIR.mkdir(parents=True, exist_ok=True)
-    for name in ("app.py", "notificador.py"):
+    for name in ("app.py", "notificador.py", "sync_comprobantes.py"):
         src = BUNDLE / "app_src" / name
         dst = APP_DIR / name
         if src.exists() and (not dst.exists() or dst.read_bytes() != src.read_bytes()):

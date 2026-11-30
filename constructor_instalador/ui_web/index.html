@@ -131,7 +131,18 @@ views.setup = {
           <div class="progress mt-4"><div id="st-bar" class="progress-fill is-idle"></div></div>
           <p id="st-desc" class="mt-4 text-sm leading-relaxed text-muted">${SETUP_TXT[setupMode(s)].desc}</p>
           <div id="st-alert" hidden></div>
-          <div id="st-opts" class="mt-5 space-y-2.5">
+          <div id="st-facts" class="x-facts">
+            ${[["terminal", "Python 3.12", "incluido"],
+               ["drive", "Base de datos", "local, sin internet"],
+               ["shield", setupMode(s) === "install" ? "Desinstalable" : "Tus datos", setupMode(s) === "install" ? "desde Windows" : "se conservan"]]
+              .map(([i, a, b]) => `<div class="x-fact">${ic(i, "size-4 text-brand")}<div><b>${a}</b><span>${b}</span></div></div>`).join("")}
+          </div>
+          <div id="st-live" class="x-live" hidden>
+            <div class="flex items-center justify-between"><span id="st-stepno" class="label-caps"></span>
+              <span id="st-time" class="font-mono text-xs text-subtle tabular-nums">0:00</span></div>
+            <p id="st-now" class="x-live-line"></p>
+          </div>
+          <div id="st-opts" class="mt-4 space-y-2.5">
             <label class="flex cursor-pointer items-center gap-2.5 text-[13.5px] text-fg/85 select-none">
               <input id="opt-desktop" type="checkbox" checked class="size-4 cursor-pointer accent-[#a78bfa]">
               Crear acceso directo en el escritorio</label>
@@ -147,7 +158,10 @@ views.setup = {
         <div id="pane-log" hidden class="flex min-h-0 flex-1 flex-col">
           <div class="flex items-center justify-between">
             <p class="label-caps">Registro de instalación</p>
-            <button id="st-log-close" class="btn btn-ghost -mr-2 h-8 px-2.5 text-xs">${ic("back", "size-3.5")} Volver</button>
+            <div class="-mr-2 flex items-center gap-1">
+              <button id="st-log-copy" class="btn btn-ghost h-8 px-2.5 text-xs">${ic("copy", "size-3.5")} Copiar</button>
+              <button id="st-log-close" class="btn btn-ghost h-8 px-2.5 text-xs">${ic("back", "size-3.5")} Volver</button>
+            </div>
           </div>
           <pre id="st-log" class="mt-3 min-h-0 flex-1 overflow-auto rounded-xl border border-line bg-black/40 p-3.5 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-muted select-text"></pre>
         </div>
@@ -176,8 +190,36 @@ views.setup = {
     $("#st-primary").onclick = () => this.primary();
     $("#st-log-open").onclick = () => this.showLog(true);
     $("#st-log-close").onclick = () => this.showLog(false);
+    $("#st-log-copy").onclick = async () => {
+      const txt = $("#st-log").textContent || "(sin registro)";
+      try { await navigator.clipboard.writeText(txt); } catch { await call("copy", txt); }
+      const b = $("#st-log-copy"); b.innerHTML = ic("check", "size-3.5 text-emerald-400") + " Copiado";
+      setTimeout(() => (b.innerHTML = ic("copy", "size-3.5") + " Copiar"), 1600);
+    };
+    // Enter = boton principal (instalar / reintentar / abrir)
+    document.onkeydown = (e) => {
+      if (current === "setup" && e.key === "Enter" && !e.repeat && !$("#st-primary").disabled
+          && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.primary(); }
+    };
   },
-  onClose() { if (this.phase !== "installing") call("close"); },
+  onClose() {
+    if (this.phase !== "installing") return call("close");
+    // cerrar a mitad dejaria el programa a medias: avisar en vez de ignorar el clic
+    setAlert($("#st-alert"), "info", "Espera a que termine: cerrar ahora dejaría la instalación a medias.");
+    $("#st-alert").classList.add("mt-4");
+    clearTimeout(this._closeMsg);
+    this._closeMsg = setTimeout(() => { if (this.phase === "installing") setAlert($("#st-alert"), "", ""); }, 4000);
+  },
+  tick() {
+    const s = Math.floor((Date.now() - this.t0) / 1000);
+    $("#st-time").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  },
+  live(on) {
+    $("#st-live").hidden = !on;
+    $("#st-facts").hidden = on;
+    clearInterval(this._timer);
+    if (on) { this.t0 = Date.now(); this.tick(); this._timer = setInterval(() => this.tick(), 1000); }
+  },
   showLog(on) { $("#pane-log").hidden = !on; $("#pane-main").hidden = on; if (on) { const l = $("#st-log"); l.scrollTop = l.scrollHeight; } },
 
   renderSteps() {
@@ -191,7 +233,7 @@ views.setup = {
         todo: `<span class="grid size-6 place-items-center rounded-full text-[11px] font-medium text-subtle ring-1 ring-white/12">${i + 1}</span>`,
       }[state];
       const row = { done: "text-fg/80", active: "bg-white/[0.05] text-fg", todo: "text-subtle" }[state];
-      return `<li class="flex h-10 items-center gap-3 rounded-lg px-2.5 transition-colors duration-300 ${row}">${dot}
+      return `<li class="x-step is-${state} flex h-10 items-center gap-3 rounded-lg px-2.5 transition-colors duration-300 ${row}">${dot}
         <span class="min-w-0 truncate text-[13.5px]">${esc(name)}${hint ? `<span class="text-subtle"> · ${esc(hint.replace(")", ""))}</span>` : ""}</span></li>`;
     }).join("");
   },
@@ -216,11 +258,14 @@ views.setup = {
       const stick = l.scrollTop + l.clientHeight >= l.scrollHeight - 8;
       l.textContent += p.log + "\n";
       if (stick) l.scrollTop = l.scrollHeight;
+      const first = String(p.log).split("\n").find((x) => x.trim()) || "";
+      if (first && !first.startsWith("Traceback")) $("#st-now").textContent = first;
     }
     if (typeof p.pct === "number") this.setPct(p.pct);
     if (typeof p.step === "number") {
       this.step = p.step;
       $("#st-title").textContent = (this.steps[p.step] || "").split(" (")[0] + "…";
+      $("#st-stepno").textContent = `Paso ${p.step + 1} de ${this.steps.length}`;
       this.renderSteps();
     }
     if (p.phase) {
@@ -229,14 +274,20 @@ views.setup = {
       bar.className = "progress-fill" + (p.phase === "done" ? " is-done" : p.phase === "error" ? " is-error" : "");
       setAlert($("#st-alert"), "", "");
       document.querySelectorAll("#st-opts input").forEach((x) => (x.disabled = p.phase === "installing" || p.phase === "done"));
+      if (p.phase !== "installing") clearInterval(this._timer);
       if (p.phase === "installing") {
         btn.disabled = true; btn.innerHTML = spin() + (this.mode === "update" ? " Actualizando…" : " Instalando…");
         title.textContent = "Preparando la instalación…";
         desc.textContent = "No cierres esta ventana. Tarda menos de un minuto.";
+        $("#st-stepno").textContent = `Paso 1 de ${this.steps.length}`;
+        $("#st-now").textContent = "Preparando…";
+        this.live(true);
         if (this.pct >= 100) this.setPct(0);
       } else if (p.phase === "done") {
         this.setPct(100); this.renderSteps();
-        title.textContent = SETUP_TXT[this.mode || "install"].done;
+        $("#st-stepno").textContent = "Terminado";
+        $("#st-now").textContent = "Todo instalado y verificado.";
+        title.innerHTML = `<span class="x-done-ic">${ic("check", "size-4")}</span>` + esc(SETUP_TXT[this.mode || "install"].done);
         const donde = (this.opts && this.opts.desktop === false) ? "en el menú Inicio" : "en tu escritorio y en el menú Inicio";
         if (p.autoOpen) {
           btn.disabled = true; btn.innerHTML = spin() + " Abriendo Cinema Reservas…";
@@ -248,6 +299,7 @@ views.setup = {
       } else if (p.phase === "error") {
         btn.disabled = false; btn.innerHTML = ic("retry") + " Reintentar";
         title.textContent = "No se pudo instalar";
+        $("#st-stepno").textContent = "Se detuvo en el paso " + Math.max(1, this.step + 1);
         desc.textContent = "Revisa «Detalles» para ver qué pasó y vuelve a intentarlo.";
         setAlert($("#st-alert"), "error", p.error || "Error desconocido");
         $("#st-alert").classList.add("mt-4");

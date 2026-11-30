@@ -32,7 +32,7 @@ El servidor queda en segundo plano; el DMG trae `Detener Cinema Reservas.command
 **Opcion B – en un Mac:**
 ```bash
 brew install create-dmg
-python3 -m pip install PySide6 pyinstaller -r ../app_servidor/requirements.txt
+python3 -m pip install PySide6 pyinstaller pywebview -r ../app_servidor/requirements.txt
 cd PROGRAMA/constructor_instalador_mac && ./build_mac.sh
 ```
 El `.dmg` queda en `INSTALADOR`.
