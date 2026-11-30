@@ -5,6 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Loader2, CheckCircle2 } from "lucide-react";
 
+// ¿Se está instalando una actualización? (la marca la pone Actualizaciones al pulsar «Actualizar»)
+const updating = () => {
+  try {
+    const p = JSON.parse(localStorage.getItem("cr_update_pending") || "null");
+    return !!p && Date.now() - (p.at || 0) < 15 * 60 * 1000;
+  } catch { return false; }
+};
+
 export default function ServerStatus() {
   const [state, setState] = useState("ok"); // ok | down | back
   const downSince = useRef(0);
@@ -53,8 +61,8 @@ export default function ServerStatus() {
           className="fixed top-3 left-1/2 -translate-x-1/2 z-[2147482000] flex items-center gap-2 px-4 py-2 rounded-full shadow-xl text-sm font-bold text-white"
           style={{ background: state === "back" ? "#10b981" : "#334155" }} data-testid="server-status">
           {state === "back"
-            ? <><CheckCircle2 size={16} /> Conexión restablecida</>
-            : <><Loader2 size={16} className="animate-spin" /> Reconectando con la app…</>}
+            ? <><CheckCircle2 size={16} /> {updating() ? "Abriendo la versión nueva…" : "Conexión restablecida"}</>
+            : <><Loader2 size={16} className="animate-spin" /> {updating() ? "Instalando la versión nueva… se abrirá sola" : "Reconectando con la app…"}</>}
         </motion.div>
       )}
     </AnimatePresence>

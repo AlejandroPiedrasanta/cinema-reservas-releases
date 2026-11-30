@@ -4,6 +4,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { useToast } from "@/hooks/use-toast";
 import { apiMsg } from "@/lib/apiMsg";
 import { checkGithubUpdates, applyGithubUpdate, getUpdateProgress, getUpdatesHistory } from "@/lib/api";
+import { PENDING_KEY } from "@/components/GithubUpdateNotifier";
 
 function fmtDate(iso) {
   if (!iso) return "";
@@ -35,6 +36,8 @@ export default function UpdatesSimple({ localVersion }) {
   const [state, setState] = useState("checking");    // checking | latest | available | installing | error
   const [remote, setRemote] = useState("");
   const [error, setError] = useState("");
+  const [errKind, setErrKind] = useState("check");    // check | install
+  const [restarting, setRestarting] = useState(false);
   const [progress, setProgress] = useState(null);
   const [history, setHistory] = useState([]);
   const timer = useRef(null);
@@ -47,6 +50,7 @@ export default function UpdatesSimple({ localVersion }) {
       setState(r.has_updates ? "available" : "latest");
     } catch (e) {
       setError(apiMsg(e, "No se pudo revisar. Comprueba tu conexión a internet."));
+      setErrKind("check");
       setState("error");
     }
   }, []);
@@ -61,7 +65,9 @@ export default function UpdatesSimple({ localVersion }) {
   }, [check]);
 
   const install = async () => {
-    setState("installing"); setProgress({ percent: 0, stage: "downloading" });
+    setState("installing"); setProgress({ percent: 0, stage: "downloading" }); setRestarting(false);
+    // marca: al volver a abrirse, la app confirma «Se actualizó a la versión X»
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify({ from: localVersion, to: remote, at: Date.now() })); } catch { /* ignore */ }
     clearInterval(timer.current);
     timer.current = setInterval(async () => {
       try { setProgress(await getUpdateProgress()); } catch { /* la app se está cerrando */ }
@@ -69,10 +75,11 @@ export default function UpdatesSimple({ localVersion }) {
     try {
       const r = await applyGithubUpdate(true);
       if (r.restarted) {
-        toast({ title: "Instalando la versión nueva…", description: "Cinema Reservas se cerrará y volverá a abrirse sola." });
-        return;                                          // el instalador cierra y reabre la app
+        setRestarting(true);                             // el instalador cierra y reabre la app
+        return;
       }
       clearInterval(timer.current);
+      try { localStorage.removeItem(PENDING_KEY); } catch { /* ignore */ }
       if (r.download_url) {
         window.open(r.download_url, "_blank");
         setState("available");
@@ -82,16 +89,20 @@ export default function UpdatesSimple({ localVersion }) {
         toast({ title: r.message || "Ya tienes la versión más reciente" });
       }
     } catch (e) {
+      // si la app ya se estaba cerrando para instalar, no es un error
+      if (!e?.response && (e?.code === "ERR_NETWORK" || e?.code === "ECONNABORTED")) { setRestarting(true); return; }
       clearInterval(timer.current);
-      setError(apiMsg(e, "No se pudo instalar la actualización."));
+      try { localStorage.removeItem(PENDING_KEY); } catch { /* ignore */ }
+      setError(apiMsg(e, "No se pudo instalar la actualización. Inténtalo de nuevo."));
+      setErrKind("install");
       setState("error");
     }
   };
 
   const pct = Math.max(3, Math.min(100, Math.round(progress?.percent || 0)));
-  const stageText = progress?.stage === "installing" ? "Instalando… la app se cerrará y se abrirá sola"
-    : progress?.stage === "error" ? (progress?.error || "Hubo un problema")
-    : "Descargando la versión nueva…";
+  // Paso actual: 0 descargando · 1 instalando · 2 abriendo de nuevo
+  const step = restarting ? 2 : (progress?.stage === "installing" || progress?.stage === "done") ? 1 : 0;
+  const stageText = "No cierres nada: la app se cerrará un momento y volverá a abrirse sola.";
 
   const [showNews, setShowNews] = useState(false);
   const newsFor = state === "available" || state === "installing" ? remote : localVersion;
@@ -101,9 +112,10 @@ export default function UpdatesSimple({ localVersion }) {
   const look = {
     checking: { color: "#94a3b8", icon: <Loader2 size={44} className="animate-spin" />, title: "Buscando…", sub: `Tienes la versión ${localVersion}` },
     latest: { color: "#10b981", icon: <CheckCircle2 size={44} />, title: "Estás al día", sub: `Versión ${localVersion}` },
-    available: { color: "#7c3aed", icon: <Sparkles size={44} />, title: "Versión nueva", sub: `${localVersion} → ${remote}` },
-    installing: { color: "#7c3aed", icon: <span className="text-2xl font-black">{pct}%</span>, title: "Actualizando…", sub: stageText },
-    error: { color: "#f59e0b", icon: <AlertTriangle size={44} />, title: "No se pudo revisar", sub: error },
+    available: { color: "#7c3aed", icon: <Sparkles size={44} />, title: "Versión nueva", sub: `Tienes la ${localVersion}. Ya salió la ${remote}.` },
+    installing: { color: "#7c3aed", icon: step === 0 ? <span className="text-2xl font-black">{pct}%</span> : <Loader2 size={44} className="animate-spin" />,
+      title: `Actualizando a la ${remote}`, sub: stageText },
+    error: { color: "#f59e0b", icon: <AlertTriangle size={44} />, title: errKind === "install" ? "No se pudo actualizar" : "No se pudo revisar", sub: error },
   }[state];
   const C = 289;   // perímetro del círculo (r = 46)
 
@@ -122,11 +134,30 @@ export default function UpdatesSimple({ localVersion }) {
         <p className="mt-6 text-3xl font-black text-slate-900" style={{ fontFamily: "Cabinet Grotesk, sans-serif" }}>{look.title}</p>
         <p className="text-sm text-slate-500 mt-1 break-words">{look.sub}</p>
 
+        {state === "installing" && (
+          <ol className="mt-5 space-y-2 text-left max-w-[260px] mx-auto" data-testid="updates-steps">
+            {["Descargando", "Instalando", "Abriendo de nuevo"].map((l, i) => (
+              <li key={l} className={`flex items-center gap-3 text-sm font-bold ${i < step ? "text-emerald-600" : i === step ? "text-slate-900" : "text-slate-300"}`}>
+                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 ${i < step ? "bg-emerald-100" : i === step ? "btn-primary text-white" : "bg-slate-100"}`}>
+                  {i < step ? <CheckCircle2 size={14} /> : i === step ? <Loader2 size={12} className="animate-spin" /> : i + 1}
+                </span>
+                {l}{i === 0 && step === 0 ? ` · ${pct}%` : ""}
+              </li>
+            ))}
+          </ol>
+        )}
+
         <div className="mt-6">
           {state === "available" && (
             <button type="button" onClick={install} data-testid="updates-install"
               className="w-full py-3.5 rounded-2xl btn-primary text-white font-black flex items-center justify-center gap-2">
               <ArrowDownCircle size={18} /> Actualizar ahora
+            </button>
+          )}
+          {state === "error" && errKind === "install" && (
+            <button type="button" onClick={install} data-testid="updates-retry"
+              className="w-full py-3.5 rounded-2xl btn-primary text-white font-black flex items-center justify-center gap-2 mb-2">
+              <ArrowDownCircle size={18} /> Intentar de nuevo
             </button>
           )}
           {(state === "latest" || state === "error") && (
